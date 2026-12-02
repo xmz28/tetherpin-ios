@@ -13,9 +13,12 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from types import SimpleNamespace
 
+from app_preferences import load_preferences, save_preferences
 from author_links import LINKS, AuthorLink
 from osm_map import MapPicker
 from scroll_panel import ScrollPanel
+from tkinterdnd2 import TkinterDnD
+from utility_pages import AirPlayPage, TransferPage
 
 from iap2_location_bridge_windows.auth import AuthenticationProvider
 from iap2_location_bridge_windows.profile import coordinate
@@ -113,12 +116,15 @@ class LocationApp:
         self.worker = None
         self.closing = False
         self.locating = False
+        self.usb_driver = None
+        self.device_probe_running = False
+        self.usb_status = tk.StringVar(value="正在检查 Apple USB 支持…")
         self.place = tk.StringVar(value=next(iter(PRESETS)))
         self.latitude = tk.StringVar()
         self.longitude = tk.StringVar()
         self.status = tk.StringVar(value="请用 USB 连接 iPhone，解锁并信任这台电脑。")
 
-        root.title("TetherPin · iPhone USB 定位")
+        root.title("TetherPin · iPhone 工具")
         root.geometry("1080x650")
         root.minsize(820, 560)
         root.configure(bg="#edf1ee")
@@ -152,15 +158,25 @@ class LocationApp:
         header = ttk.Frame(shell, style="Shell.TFrame")
         header.pack(fill="x", pady=(0, 10))
         ttk.Label(header, text="TetherPin", style="Header.TLabel").pack(side="left")
-        ttk.Label(header, text="点击地图选点 · 拖动平移 · 滚轮缩放",
-                  style="Subtitle.TLabel").pack(side="right", pady=(11, 0))
 
         footer = ttk.Frame(shell, style="Shell.TFrame")
         footer.pack(side="bottom", fill="x", pady=(12, 0))
         ttk.Label(footer, text="Copyright © 2026 xmz28", style="Subtitle.TLabel").pack(side="right")
 
-        content = ttk.Frame(shell, style="Shell.TFrame")
-        content.pack(fill="both", expand=True)
+        preferences = load_preferences()
+        tabs = self.tabs = ttk.Notebook(shell)
+        tabs.pack(fill="both", expand=True)
+        content = ttk.Frame(tabs, padding=(0, 10, 0, 0), style="Shell.TFrame")
+        self.location_page = content
+        tabs.add(content, text="  定位  ")
+        self.transfer_page = TransferPage(tabs, preferences.get("receive_folder"))
+        tabs.add(self.transfer_page, text="  传文件  ")
+        self.airplay_page = AirPlayPage(tabs)
+        tabs.add(self.airplay_page, text="  投屏  ")
+        index = preferences.get("tab")
+        if type(index) is int and 0 <= index < len(tabs.tabs()):
+            tabs.select(index)
+        tabs.bind("<<NotebookTabChanged>>", self.tab_changed)
         content.columnconfigure(0, weight=1)
         content.rowconfigure(0, weight=1)
         self.map = MapPicker(content, self.pick_location)
@@ -169,18 +185,31 @@ class LocationApp:
         self.sidebar.grid(row=0, column=1, sticky="nsew")
         side = self.sidebar.body
         side.columnconfigure(0, weight=1)
-        side.rowconfigure(6, weight=1)
-
-        ttk.Label(side, text="目标位置", style="Section.TLabel").grid(sticky="w")
-        ttk.Label(side, text="地点预设", style="Quiet.TLabel").grid(sticky="w", pady=(10, 4))
+        ttk.Label(side, text="1. 连接 iPhone", style="Section.TLabel").grid(row=0, sticky="w")
+        ttk.Label(side, textvariable=self.usb_status, style="Quiet.TLabel", wraplength=220).grid(
+            row=1, sticky="ew", pady=(5, 7)
+        )
+        usb_actions = ttk.Frame(side, style="Panel.TFrame")
+        usb_actions.grid(row=2, sticky="w", pady=(0, 12))
+        self.install_button = ttk.Button(
+            usb_actions, text="安装 USB 支持", command=self.install_apple_devices
+        )
+        self.install_button.grid(row=0, column=0, padx=(0, 6))
+        self.install_button.grid_remove()
+        ttk.Button(usb_actions, text="打开 Apple 设备", command=self.launch_apple_devices).grid(
+            row=0, column=1
+        )
+        ttk.Separator(side).grid(row=3, sticky="ew", pady=(0, 9))
+        ttk.Label(side, text="2. 选择位置", style="Section.TLabel").grid(row=4, sticky="w")
+        ttk.Label(side, text="地点预设", style="Quiet.TLabel").grid(row=5, sticky="w", pady=(6, 4))
         self.selector = ttk.Combobox(
             side, textvariable=self.place, values=(*PRESETS, CUSTOM), state="readonly", width=25,
         )
-        self.selector.grid(sticky="ew", pady=(0, 13))
+        self.selector.grid(row=6, sticky="ew", pady=(0, 9))
         self.selector.bind("<<ComboboxSelected>>", self.select_place)
 
         fields = ttk.Frame(side, style="Panel.TFrame")
-        fields.grid(sticky="ew")
+        fields.grid(row=7, sticky="ew")
         for column, label, value in ((0, "纬度", self.latitude), (1, "经度", self.longitude)):
             fields.columnconfigure(column, weight=1)
             ttk.Label(fields, text=label, style="Quiet.TLabel").grid(row=0, column=column, sticky="w")
@@ -194,38 +223,66 @@ class LocationApp:
             else:
                 self.lon_entry = entry
 
+        self.location_button = ttk.Button(side, text="使用电脑当前位置", command=self.locate_computer)
+        self.location_button.grid(row=8, sticky="ew", pady=(8, 9))
+        ttk.Separator(side).grid(row=9, sticky="ew", pady=(0, 9))
+        ttk.Label(side, text="3. 模拟定位", style="Section.TLabel").grid(row=10, sticky="w")
         actions = ttk.Frame(side, style="Panel.TFrame")
-        actions.grid(sticky="ew", pady=(10, 8))
+        actions.grid(row=11, sticky="ew", pady=(6, 8))
         self.start_button = ttk.Button(
             actions, text="开始模拟", style="Primary.TButton", command=self.start
         )
         self.start_button.pack(side="left", fill="x", expand=True)
         self.stop_button = ttk.Button(actions, text="停止", command=self.stop, state="disabled")
         self.stop_button.pack(side="left", padx=(7, 0))
-        ttk.Label(side, textvariable=self.status, style="Status.TLabel", wraplength=206,
-                  justify="left").grid(sticky="ew")
-        self.location_button = ttk.Button(side, text="本机位置", command=self.locate_computer)
-        self.location_button.grid(row=7, sticky="ew", pady=(9, 0))
-        self.install_button = ttk.Button(
-            side, text="安装 USB 支持", command=self.install_apple_devices,
-        )
-        self.install_button.grid(row=8, sticky="ew", pady=(7, 0))
-        ttk.Button(side, text="打开 Apple 设备", command=self.launch_apple_devices).grid(
-            row=9, sticky="ew", pady=(7, 0),
-        )
+        ttk.Label(side, textvariable=self.status, style="Status.TLabel", wraplength=220,
+                  justify="left").grid(row=12, sticky="ew")
         author_panel = ttk.Frame(side, style="Panel.TFrame")
-        author_panel.grid(row=10, sticky="ew")
+        author_panel.grid(row=13, sticky="ew", pady=(10, 0))
         self.author_links = [AuthorLink(author_panel, *link) for link in LINKS]
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.select_place()
         root.after(75, self.poll)
         root.after(300, self.check_usb_support)
+        root.after(2500, self.poll_usb_device)
+
+    def tab_changed(self, event):
+        selected = event.widget.select()
+        if selected == str(self.transfer_page):
+            self.transfer_page.start()
+            self.transfer_page.refresh_smb()
+        elif selected == str(self.airplay_page):
+            self.airplay_page.refresh()
 
     def check_usb_support(self):
         def check():
             from usb_support import has_apple_usb_driver
 
             self.messages.put(("usb_support", has_apple_usb_driver()))
+
+        threading.Thread(target=check, daemon=True).start()
+
+    def poll_usb_device(self):
+        if self.tabs.select() == str(self.location_page):
+            self.check_usb_device()
+        self.root.after(2500, self.poll_usb_device)
+
+    def check_usb_device(self):
+        if self.usb_driver is False or self.worker is not None or self.device_probe_running:
+            return
+        self.device_probe_running = True
+
+        async def connected():
+            from pymobiledevice3.usbmux import list_devices
+
+            return any(device.is_usb for device in await asyncio.wait_for(list_devices(), 2))
+
+        def check():
+            try:
+                present = asyncio.run(connected())
+            except Exception:
+                present = None
+            self.messages.put(("usb_device", present))
 
         threading.Thread(target=check, daemon=True).start()
 
@@ -356,6 +413,9 @@ class LocationApp:
         self.status.set("正在停止…")
 
     def close(self):
+        save_preferences(self.tabs.index(self.tabs.select()), self.transfer_page.folder)
+        self.transfer_page.stop()
+        self.airplay_page.stop()
         if self.worker is None:
             self.root.destroy()
         else:
@@ -369,8 +429,23 @@ class LocationApp:
             except queue.Empty:
                 break
             if kind == "usb_support":
-                if message is False and self.worker is None and not self.locating:
-                    self.status.set("尚未检测到 Apple USB 驱动。请点「安装 USB 支持」完成安装。")
+                self.usb_driver = message
+                if message is False:
+                    self.install_button.grid()
+                    self.usb_status.set("未检测到 Apple USB 驱动。")
+                else:
+                    self.install_button.grid_remove()
+                    self.usb_status.set("请插入 iPhone，解锁并信任电脑。")
+                    self.check_usb_device()
+            elif kind == "usb_device":
+                self.device_probe_running = False
+                if self.worker is None and self.usb_driver is not False:
+                    if message is True:
+                        self.usb_status.set("检测到 USB 设备 · 可选点并开始模拟。")
+                    elif message is False:
+                        self.usb_status.set("未检测到 USB 设备 · 请插线、解锁并信任电脑。")
+                    else:
+                        self.usb_status.set("暂无法读取设备 · 可在 Apple 设备中确认连接。")
             elif kind == "location_done":
                 self.locating = False
                 self.location_button.configure(state="normal")
@@ -388,7 +463,7 @@ class LocationApp:
                 if message:
                     self.check_usb_support()
                     self.launch_apple_devices()
-                    self.status.set("Apple 设备已就绪。请连接 iPhone 并完成信任配对。")
+                    self.usb_status.set("Apple 设备已就绪。请连接 iPhone 并完成信任配对。")
                 else:
                     self.open_apple_store()
             elif kind == "done":
@@ -404,6 +479,7 @@ class LocationApp:
                 self.map.pick_enabled = True
                 self.select_place(recenter=False)
                 self.status.set(message)
+                self.check_usb_device()
             elif not self.stopped.is_set():
                 self.status.set(message)
         self.root.after(75, self.poll)
@@ -482,7 +558,7 @@ class LocationApp:
 
 
 def main():
-    root = tk.Tk()
+    root = TkinterDnD.Tk()
     LocationApp(root)
     root.mainloop()
 

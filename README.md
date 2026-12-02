@@ -2,7 +2,7 @@
 
 **简体中文** · [English](README.en.md)
 
-Windows 上的 iPhone USB 配件定位工具。通过 OpenStreetMap 点击选点，或选择地点预设、输入经纬度，将目标坐标通过 iAP2 发送给已连接的 iPhone。默认位置为香港九龙。
+Windows 上的 iPhone 工具，支持 USB 配件定位、局域网传文件和 AirPlay 镜像。通过 OpenStreetMap 点击选点，或选择地点预设、输入经纬度，将目标坐标通过 iAP2 发送给已连接的 iPhone。默认位置为香港九龙。
 
 ## 功能
 
@@ -17,15 +17,23 @@ Windows 上的 iPhone USB 配件定位工具。通过 OpenStreetMap 点击选点
 
 从 [Latest Release](https://github.com/xmz28/tetherpin-ios/releases/latest) 下载 [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe)，双击运行。
 
-发布提供一个 Windows x64 单文件程序 **TetherPin.exe**，内置配件证书和匹配私钥，首次使用也无需下载认证材料。源码仓库不包含证书和私钥。
+**TetherPin.exe** 是 Windows x64 单文件程序。AirPlay 接收器在首次使用时按需下载。EXE 内置配件证书和匹配私钥，首次使用 USB 定位无需下载认证材料。源码仓库不包含这两项。
 
 启动时会在后台检查本机已安装的 Apple USB 驱动，无需先连接手机。检测到驱动后正常使用，缺少驱动时在状态栏提示安装。权限导致检测无法完成时，可通过安装入口和 Apple 设备手动确认。
 
-右侧入口从上至下为「本机位置」「安装 USB 支持」「打开 Apple 设备」「抖音主页」「请我喝杯咖啡 · 支付宝」。作者入口悬停显示二维码，点击打开网页。
+主窗口分为「定位」「传文件」「投屏」。定位页按连接、选点、模拟排列。作者入口悬停显示二维码。
 
 EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的 USB 驱动和服务。缺少时可点「安装 USB 支持」，程序确认后通过 WinGet 从 Microsoft Store 安装 Apple 设备，失败时打开官方商店页面。
 
 地图加载、IP 定位和驱动安装需要网络。EXE 当前未做 Authenticode 签名。
+
+## 传文件和投屏
+
+- **网页传文件（推荐）**。在同一局域网打开「传文件」。手机扫码或打开程序显示的网址，可上传文件、浏览电脑共享的文件夹并下载。电脑可将文件或文件夹拖进共享列表。可在传输中切换接收目录。
+- **Windows 文件共享（SMB）**。点「开启 Windows 共享」并批准管理员提示。在 iPhone「文件 → 浏览 → … → 连接服务器」输入程序显示的服务器地址，选「注册用户」，填写显示的完整 Windows 用户名和账号密码。登录后打开「TetherPin」。电脑开机时可在退出 TetherPin 后继续使用共享。公司网络可能另有登录限制。
+- **AirPlay 镜像**。进入「投屏」，首次在程序内下载约 95 MiB 的接收器。点「启动」，再在同一局域网的 iPhone 控制中心打开「屏幕镜像」并选择接收器。已缓存的接收器可直接启动。
+
+网页传输和 AirPlay 已在用户设备上验证。Windows SMB 已验证本机共享目录可列出文件，iPhone 端登录读写仍待确认。
 
 ## 使用步骤
 

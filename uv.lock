@@ -666,13 +666,15 @@ wheels = [
 
 [[package]]
 name = "iap2-location-bridge-windows"
-version = "1.0.0"
+version = "1.0.1"
 source = { editable = "." }
 dependencies = [
     { name = "cryptography" },
     { name = "pillow" },
     { name = "pymobiledevice3" },
     { name = "pywin32", marker = "sys_platform == 'win32'" },
+    { name = "qrcode" },
+    { name = "tkinterdnd2" },
 ]
 
 [package.dev-dependencies]
@@ -688,6 +690,8 @@ requires-dist = [
     { name = "pillow", specifier = ">=12,<13" },
     { name = "pymobiledevice3", specifier = ">=9.40,<10" },
     { name = "pywin32", marker = "sys_platform == 'win32'", specifier = ">=306" },
+    { name = "qrcode", specifier = ">=8,<9" },
+    { name = "tkinterdnd2", specifier = ">=0.4.3,<0.6" },
 ]
 
 [package.metadata.requires-dev]
@@ -1693,6 +1697,18 @@ wheels = [
 ]
 
 [[package]]
+name = "qrcode"
+version = "8.2"
+source = { registry = "https://pypi.org/simple" }
+dependencies = [
+    { name = "colorama", marker = "sys_platform == 'win32'" },
+]
+sdist = { url = "https://files.pythonhosted.org/packages/8f/b2/7fc2931bfae0af02d5f53b174e9cf701adbb35f39d69c2af63d4a39f81a9/qrcode-8.2.tar.gz", hash = "sha256:35c3f2a4172b33136ab9f6b3ef1c00260dd2f66f858f24d88418a015f446506c", size = 43317, upload-time = "2025-05-01T15:44:24.726Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/dd/b8/d2d6d731733f51684bbf76bf34dab3b70a9148e8f2cef2bb544fccec681a/qrcode-8.2-py3-none-any.whl", hash = "sha256:16e64e0716c14960108e85d853062c9e8bba5ca8252c0b4d0231b9df4060ff4f", size = 45986, upload-time = "2025-05-01T15:44:22.781Z" },
+]
+
+[[package]]
 name = "readchar"
 version = "4.2.2"
 source = { registry = "https://pypi.org/simple" }
@@ -1861,6 +1877,15 @@ source = { registry = "https://pypi.org/simple" }
 sdist = { url = "https://files.pythonhosted.org/packages/46/79/cf31d7a93a8fdc6aa0fbb665be84426a8c5a557d9240b6239e9e11e35fc5/termcolor-3.3.0.tar.gz", hash = "sha256:348871ca648ec6a9a983a13ab626c0acce02f515b9e1983332b17af7979521c5", size = 14434, upload-time = "2025-12-29T12:55:21.882Z" }
 wheels = [
     { url = "https://files.pythonhosted.org/packages/33/d1/8bb87d21e9aeb323cc03034f5eaf2c8f69841e40e4853c2627edf8111ed3/termcolor-3.3.0-py3-none-any.whl", hash = "sha256:cf642efadaf0a8ebbbf4bc7a31cec2f9b5f21a9f726f4ccbb08192c9c26f43a5", size = 7734, upload-time = "2025-12-29T12:55:20.718Z" },
+]
+
+[[package]]
+name = "tkinterdnd2"
+version = "0.5.0"
+source = { registry = "https://pypi.org/simple" }
+sdist = { url = "https://files.pythonhosted.org/packages/65/67/0dda0876351daf453ee68ed501d48e500f062d483cca6c11ee029ecac683/tkinterdnd2-0.5.0.tar.gz", hash = "sha256:a9356e01ea5e91879f48dadfeaa962e2a8343081a461a01e37ea6978fae0059e", size = 427258, upload-time = "2026-06-07T16:31:55.181Z" }
+wheels = [
+    { url = "https://files.pythonhosted.org/packages/a6/b5/f84bbd1a57b27b5019769d51b09f356779292b6b6eb3b53d00cc3ddd3722/tkinterdnd2-0.5.0-py3-none-any.whl", hash = "sha256:37a904a384a1f78be850daab9bf2da8c7b4769b3d3d49f48810d4218855568d2", size = 475611, upload-time = "2026-06-07T16:31:53.438Z" },
 ]
 
 [[package]]

@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-TetherPin is a Windows tool for sending accessory location updates to an iPhone over USB. Pick a point on OpenStreetMap, choose a preset, or enter latitude and longitude. The coordinates are sent over iAP2. The default location is Kowloon, Hong Kong.
+TetherPin is a Windows toolkit for iPhone with USB accessory location, LAN file transfer and AirPlay mirroring. Pick a point on OpenStreetMap, choose a preset, or enter latitude and longitude. The coordinates are sent over iAP2. The default location is Kowloon, Hong Kong.
 
 ## Features
 
@@ -16,13 +16,21 @@ TetherPin is a Windows tool for sending accessory location updates to an iPhone 
 
 Download [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe) from the [latest release](https://github.com/xmz28/tetherpin-ios/releases/latest) and run it on Windows x64.
 
-The single-file executable includes Python, an accessory certificate and its matching private key. The source repository excludes these credentials. The executable is not Authenticode-signed.
+The single-file executable includes Python and is not Authenticode-signed. AirPlay downloads its receiver on first use. The release bundles the accessory certificate and its matching private key for USB location. The source repository excludes both.
 
 On startup, TetherPin checks for Apple USB support in the background, even if no phone is connected. If the driver is missing, the status bar offers an installation entry. If permissions prevent detection, check manually using Apple Devices.
 
 Apple Devices or iTunes must provide the Windows USB driver and services. The **Install USB support** action asks for confirmation, then uses WinGet to install Apple Devices from the Microsoft Store. If that fails, it opens the official store page. Internet access is required for map tiles, IP-based location and driver installation.
 
-The right panel contains **My location**, **Install USB support**, **Open Apple Devices**, **Douyin**, and **Buy me a coffee · Alipay**. The author buttons show their QR codes on hover.
+The main tabs cover location, file transfer and AirPlay. The location tab groups connection, map selection and simulation. The author buttons show QR codes on hover.
+
+## File transfer and AirPlay
+
+- **Web transfer (recommended).** Open the file-transfer tab and scan the QR code or enter the displayed URL from a device on the same LAN. Upload files or browse and download shared items. On Windows, drag files or folders into the list. You can change the receive folder while the server is running.
+- **Windows sharing (SMB).** Enable sharing and approve the Windows prompt. In iPhone Files, connect to the displayed server address as a registered user with the full Windows username and account password. Open the TetherPin share after login. Sharing can remain available after closing TetherPin while the PC stays on. Managed networks can impose additional sign-in restrictions.
+- **AirPlay mirroring.** Open the AirPlay tab to download the roughly 95 MiB receiver on first use. Start the receiver and select it in iPhone Control Center on the same LAN. An existing cached receiver starts directly.
+
+Web transfer and AirPlay were tested on the user's device. Windows could list the SMB share locally. iPhone SMB sign-in and read/write are pending.
 
 ## Use
 

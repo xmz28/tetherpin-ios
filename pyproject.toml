@@ -1,6 +1,6 @@
 [project]
 name = "iap2-location-bridge-windows"
-version = "1.0.0"
+version = "1.0.1"
 description = "TetherPin Windows USB iPhone accessory location map picker"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -11,6 +11,8 @@ dependencies = [
     "pillow>=12,<13",
     "pymobiledevice3>=9.40,<10",
     "pywin32>=306; sys_platform == 'win32'",
+    "qrcode>=8,<9",
+    "tkinterdnd2>=0.4.3,<0.6",
 ]
 
 [project.urls]

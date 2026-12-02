@@ -10,3 +10,6 @@ https://operations.osmfoundation.org/policies/tiles/
 
 The release executable also contains the shared experimental accessory certificate and matching private key previously imported from the pinned DiPlay v0.2.7 APK. Those materials are third-party accessory identity data, are extractable from the executable, and are not relicensed under TetherPin's GPL source license. They are excluded from the Git source repository. See docs/authentication.md for their provenance, pinned archive hash and limitations.
 https://github.com/shihabal3amri/DiPlay/blob/main/docs/THIRD_PARTY_NOTICES.md
+
+AirPlay uses the separately downloaded Popyachsa AirPlay receiver under GPL-3.0-or-later. Its source and notices are available from the upstream project.
+https://github.com/Recluse/Popyachsa-AirPlay
