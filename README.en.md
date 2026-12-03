@@ -2,7 +2,7 @@
 
 [简体中文](README.md) · **English**
 
-TetherPin is a Windows toolkit for iPhone with USB accessory location, LAN file transfer and AirPlay mirroring. Pick a point on OpenStreetMap, choose a preset, or enter latitude and longitude. The coordinates are sent over iAP2. The default location is Kowloon, Hong Kong.
+TetherPin is a Windows tool for iPhone USB accessory location, local file transfer, and AirPlay mirroring. Pick a location on OpenStreetMap, choose a preset, or enter latitude and longitude. The default location is Kowloon, Hong Kong.
 
 ## Features
 
@@ -10,29 +10,34 @@ TetherPin is a Windows toolkit for iPhone with USB accessory location, LAN file 
 - Presets for Kowloon, Tokyo, Singapore and San Francisco, plus manual decimal latitude and longitude.
 - Find the computer's location using Windows location services first, with approximate public-IP geolocation as a fallback.
 - Start and stop USB location updates and view connection, accessory authentication and coordinate delivery status.
-- Links to install and open Apple's device software. Hover over the Douyin and support buttons to show QR codes, or click them to open their pages.
+- Links to install and open Apple's device software.
+- Two-way browser-based file transfer on the same local network. Scan a QR code to upload from a phone, drag files or folders into TetherPin to share them, or enable Windows SMB for regular access from the iPhone Files app.
+- Mirror the iPhone screen to Windows over AirPlay. Download the receiver on first use and launch it from TetherPin afterward.
+- An About tab with update checks, release history, and author links. Hover over Douyin or the Alipay support button to show its QR code.
 
 ## Download and run
 
 Download [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe) from the [latest release](https://github.com/xmz28/tetherpin-ios/releases/latest) and run it on Windows x64.
 
-The single-file executable includes Python and is not Authenticode-signed. AirPlay downloads its receiver on first use. The release bundles the accessory certificate and its matching private key for USB location. The source repository excludes both.
+The single-file executable includes Python, an accessory certificate and its matching private key. The source repository excludes these credentials. The executable is not Authenticode-signed.
 
 On startup, TetherPin checks for Apple USB support in the background, even if no phone is connected. If the driver is missing, the status bar offers an installation entry. If permissions prevent detection, check manually using Apple Devices.
 
 Apple Devices or iTunes must provide the Windows USB driver and services. The **Install USB support** action asks for confirmation, then uses WinGet to install Apple Devices from the Microsoft Store. If that fails, it opens the official store page. Internet access is required for map tiles, IP-based location and driver installation.
 
-The main tabs cover location, file transfer and AirPlay. The location tab groups connection, map selection and simulation. The author buttons show QR codes on hover.
-
-## File transfer and AirPlay
-
-- **Web transfer (recommended).** Open the file-transfer tab and scan the QR code or enter the displayed URL from a device on the same LAN. Upload files or browse and download shared items. On Windows, drag files or folders into the list. You can change the receive folder while the server is running.
-- **Windows sharing (SMB).** Enable sharing and approve the Windows prompt. In iPhone Files, connect to the displayed server address as a registered user with the full Windows username and account password. Open the TetherPin share after login. Sharing can remain available after closing TetherPin while the PC stays on. Managed networks can impose additional sign-in restrictions.
-- **AirPlay mirroring.** Open the AirPlay tab to download the roughly 95 MiB receiver on first use. Start the receiver and select it in iPhone Control Center on the same LAN. An existing cached receiver starts directly.
-
-Web transfer and AirPlay were tested on the user's device. Windows could list the SMB share locally. iPhone SMB sign-in and read/write are pending.
-
 ## Use
+
+### Local file transfer
+
+Connect the phone and PC to the same local network. Start web transfer in the file transfer tab, then scan the QR code or open the address on the phone. Upload files from the phone, or drag files and folders into TetherPin or use the sharing menu so the phone can browse and download them. Choose where uploads go with the receive folder control.
+
+For regular access, enable Windows sharing in the same tab. In the iPhone Files app, choose **Connect to Server**, enter the displayed server address, and sign in as a registered user. Use the full Windows username shown in TetherPin and the Windows account password. A Windows PIN cannot be used for SMB. Open the **TetherPin** share.
+
+### AirPlay mirroring
+
+Connect the iPhone and PC to the same local network. Open the AirPlay tab, download the receiver on first use, and start it. Open **Screen Mirroring** in iPhone Control Center and select the PC. Stop mirroring from the iPhone or stop the receiver from TetherPin.
+
+### USB location
 
 1. Connect an iPhone with a data-capable USB cable, unlock it, and trust the computer. Confirm Apple Devices can see the phone.
 2. On the iPhone, enable **Settings → Privacy & Security → Location Services → System Services → System Customization**. Allow Apple Maps to use precise location.
@@ -98,6 +103,10 @@ Remove-Item Env:TETHERPIN_IDENTITY_DIR
 ```
 
 The directory must contain `certificate.p7b` and `identity.pk8`. Packaging checks for both files and embeds them in the EXE; it stops if they are missing. Credentials and the EXE are ignored by Git.
+
+For a local test build, set `$env:TETHERPIN_WITHOUT_IDENTITY = '1'` before packaging and clear it afterward with `Remove-Item Env:TETHERPIN_WITHOUT_IDENTITY`. This build prepares credentials on first use.
+
+Open the **About** tab next to **AirPlay** to check for updates or browse release history. The Windows portable app verifies the downloaded EXE using the `SHA256SUMS.txt` file in the same GitHub release, then closes, replaces the existing EXE, and restarts.
 
 ## Follow and support
 

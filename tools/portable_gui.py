@@ -13,8 +13,9 @@ from pathlib import Path
 from tkinter import messagebox, ttk
 from types import SimpleNamespace
 
+import app_updates
+from about_page import AboutPage
 from app_preferences import load_preferences, save_preferences
-from author_links import LINKS, AuthorLink
 from osm_map import MapPicker
 from scroll_panel import ScrollPanel
 from tkinterdnd2 import TkinterDnD
@@ -158,6 +159,7 @@ class LocationApp:
         header = ttk.Frame(shell, style="Shell.TFrame")
         header.pack(fill="x", pady=(0, 10))
         ttk.Label(header, text="TetherPin", style="Header.TLabel").pack(side="left")
+        ttk.Label(header, text=app_updates.VERSION, style="Subtitle.TLabel").pack(side="left", padx=10)
 
         footer = ttk.Frame(shell, style="Shell.TFrame")
         footer.pack(side="bottom", fill="x", pady=(12, 0))
@@ -173,6 +175,8 @@ class LocationApp:
         tabs.add(self.transfer_page, text="  传文件  ")
         self.airplay_page = AirPlayPage(tabs)
         tabs.add(self.airplay_page, text="  投屏  ")
+        self.about = AboutPage(tabs, self.update_busy, self.close)
+        tabs.add(self.about, text="  关于  ")
         index = preferences.get("tab")
         if type(index) is int and 0 <= index < len(tabs.tabs()):
             tabs.select(index)
@@ -237,9 +241,6 @@ class LocationApp:
         self.stop_button.pack(side="left", padx=(7, 0))
         ttk.Label(side, textvariable=self.status, style="Status.TLabel", wraplength=220,
                   justify="left").grid(row=12, sticky="ew")
-        author_panel = ttk.Frame(side, style="Panel.TFrame")
-        author_panel.grid(row=13, sticky="ew", pady=(10, 0))
-        self.author_links = [AuthorLink(author_panel, *link) for link in LINKS]
         root.protocol("WM_DELETE_WINDOW", self.close)
         self.select_place()
         root.after(75, self.poll)
@@ -413,7 +414,8 @@ class LocationApp:
         self.status.set("正在停止…")
 
     def close(self):
-        save_preferences(self.tabs.index(self.tabs.select()), self.transfer_page.folder)
+        save_preferences(tab=self.tabs.index(self.tabs.select()),
+                         receive_folder=str(self.transfer_page.folder))
         self.transfer_page.stop()
         self.airplay_page.stop()
         if self.worker is None:
@@ -421,6 +423,16 @@ class LocationApp:
         else:
             self.closing = True
             self.stop()
+
+    def update_busy(self):
+        if (self.worker is not None or self.airplay_page.process is not None
+                or self.airplay_page.preparing or self.transfer_page.smb_busy):
+            return True
+        session = self.transfer_page.session
+        if session is None:
+            return False
+        with session.lock:
+            return bool(session.clients)
 
     def poll(self):
         while True:
@@ -558,6 +570,24 @@ class LocationApp:
 
 
 def main():
+    if getattr(sys, "frozen", False) and len(sys.argv) == 5 and sys.argv[1] == "--apply-update":
+        target = Path(sys.argv[2])
+        folder = Path(sys.executable).parent
+        try:
+            app_updates.apply_update(target, folder / app_updates.EXE, *sys.argv[3:])
+            subprocess.Popen(
+                [str(target), "--cleanup-update", str(folder)], cwd=target.parent,
+                env={**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"},
+            )
+        except (OSError, ValueError) as error:
+            root = tk.Tk()
+            root.withdraw()
+            messagebox.showerror("更新失败", f"{error}\n\n下载文件：{folder}", parent=root)
+            root.destroy()
+        return
+    if getattr(sys, "frozen", False) and len(sys.argv) == 3 and sys.argv[1] == "--cleanup-update":
+        threading.Thread(target=app_updates.cleanup_installer, args=(Path(sys.argv[2]),),
+                         daemon=True).start()
     root = TkinterDnD.Tk()
     LocationApp(root)
     root.mainloop()

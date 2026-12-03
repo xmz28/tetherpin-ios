@@ -1,6 +1,6 @@
 [project]
 name = "iap2-location-bridge-windows"
-version = "1.0.1"
+version = "1.0.2"
 description = "TetherPin Windows USB iPhone accessory location map picker"
 readme = "README.md"
 license = "GPL-3.0-only"
@@ -44,3 +44,6 @@ select = ["E4", "E7", "E9", "F", "I", "UP"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/iap2_location_bridge_windows"]
+
+[tool.tetherpin]
+build = 1

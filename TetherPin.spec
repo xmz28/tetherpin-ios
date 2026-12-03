@@ -1,5 +1,7 @@
 # -*- mode: python ; coding: utf-8 -*-
 import os
+import runpy
+import sys
 import tomllib
 from importlib.metadata import distributions
 from pathlib import Path
@@ -10,8 +12,12 @@ from PyInstaller.utils.win32.versioninfo import (
     VarFileInfo, VarStruct, VSVersionInfo,
 )
 
-version = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))['project']['version']
-version_tuple = tuple(int(part) for part in version.split('.')) + (0,)
+config = tomllib.loads(Path('pyproject.toml').read_text(encoding='utf-8'))
+version = config['project']['version']
+version_tuple = tuple(int(part) for part in version.split('.')) + (config['tool']['tetherpin']['build'],)
+overlay = Path(workpath).resolve() / 'overlay'
+runpy.run_path('build_hooks/trim_mobiledevice.py')['prepare_overlay'](overlay)
+sys.path.insert(0, str(overlay))
 version_info = VSVersionInfo(
     ffi=FixedFileInfo(filevers=version_tuple, prodvers=version_tuple,
                      mask=0x3f, flags=0, OS=0x40004, fileType=1, subtype=0, date=(0, 0)),
@@ -28,8 +34,9 @@ version_info = VSVersionInfo(
     ],
 )
 
-datas = [('LICENSE', '.'), ('assets', 'assets'), ('THIRD_PARTY_NOTICES.md', '.')]
+datas = [('LICENSE', '.'), ('assets', 'assets'), ('THIRD_PARTY_NOTICES.md', '.'), ('pyproject.toml', '.')]
 datas += copy_metadata('pymobiledevice3')
+
 for distribution in distributions():
     for entry in distribution.files or ():
         if '.dist-info' in str(entry) and any(
@@ -44,25 +51,27 @@ name = 'TetherPin'
 identity_dir = os.environ.get('TETHERPIN_IDENTITY_DIR') or (
     Path(os.environ['LOCALAPPDATA']) / 'iap2-location-bridge-windows' / 'identity'
 )
-identity = Path(identity_dir).resolve(strict=True)
-for filename in ('certificate.p7b', 'identity.pk8'):
-    credential = identity / filename
-    if not credential.is_file() or not 0 < credential.stat().st_size <= 16 * 1024:
-        raise ValueError(f'Missing or invalid identity file: {filename}')
-    datas.append((str(credential), 'bundled_identity'))
-
-
+if os.environ.get('TETHERPIN_WITHOUT_IDENTITY') != '1':
+    identity = Path(identity_dir).resolve(strict=True)
+    for filename in ('certificate.p7b', 'identity.pk8'):
+        credential = identity / filename
+        if not credential.is_file() or not 0 < credential.stat().st_size <= 16 * 1024:
+            raise ValueError(f'Missing or invalid identity file: {filename}')
+        datas.append((str(credential), 'bundled_identity'))
 
 a = Analysis(
     ['tools\\portable_gui.py'],
-    pathex=['src'],
+    pathex=[str(overlay), 'src'],
     binaries=[],
     datas=datas,
     hiddenimports=[],
     hookspath=['build_hooks'],
     hooksconfig={},
     runtime_hooks=[],
-    excludes=['matplotlib', 'pandas', 'numpy', 'jedi', 'parso'],
+    excludes=[
+        'matplotlib', 'pandas', 'numpy', 'jedi', 'parso',
+        'IPython', 'pytest', '_pytest', 'pygments', 'prompt_toolkit', 'pyreadline3', 'setuptools',
+    ],
     noarchive=False,
     optimize=0,
 )

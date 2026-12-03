@@ -1,5 +1,6 @@
 """Scrollable sidebar that keeps controls accessible on high-DPI displays."""
 import tkinter as tk
+from contextlib import suppress
 from tkinter import ttk
 
 
@@ -17,7 +18,14 @@ class ScrollPanel(ttk.Frame):
         self.window = self.canvas.create_window(0, 0, anchor="nw", window=self.body)
         self.body.bind("<Configure>", self.update_layout)
         self.canvas.bind("<Configure>", self.update_layout)
-        self.bind_all("<MouseWheel>", self.wheel, add="+")
+        self.top = self.winfo_toplevel()
+        self.wheel_binding = self.top.bind("<MouseWheel>", self.wheel, add="+")
+        self.bind("<Destroy>", self.remove_wheel_binding)
+
+    def remove_wheel_binding(self, event):
+        if event.widget is self:
+            with suppress(tk.TclError):
+                self.top.unbind("<MouseWheel>", self.wheel_binding)
 
     def update_layout(self, _event=None):
         content_height = self.body.winfo_reqheight()

@@ -18,14 +18,14 @@ def load_preferences():
     return result if isinstance(result, dict) else {}
 
 
-def save_preferences(tab, folder):
+def save_preferences(**changes):
     target = preferences_path()
     temporary = None
     try:
         target.parent.mkdir(parents=True, exist_ok=True)
         with NamedTemporaryFile(dir=target.parent, delete=False, mode="w", encoding="utf-8") as stream:
             temporary = Path(stream.name)
-            json.dump({"tab": tab, "receive_folder": str(folder)}, stream, ensure_ascii=False)
+            json.dump({**load_preferences(), **changes}, stream, ensure_ascii=False)
         temporary.replace(target)
     except OSError:
         return
