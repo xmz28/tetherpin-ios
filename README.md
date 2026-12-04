@@ -33,12 +33,16 @@ EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的
 
 **免安装网页版**
 
+[![TetherPin 网页互传示意图](docs/assets/tetherpin-web-transfer.png)](https://xmz28.github.io/tetherpin-ios/)
+
 1. 让电脑和 iPhone 接入同一个能互通的局域网。电脑打开 [TetherPin 网页互传](https://xmz28.github.io/tetherpin-ios/)，iPhone 用相机扫描电脑上的二维码。二维码有效期为 10 分钟。
 2. 电脑可拖入多个文件。iPhone 可从相册或「文件」App 选择文件。接收方点「下载」，传完后点「保存文件」。单个文件最多 256 MiB。
 
 两台设备都需要访问网页和配对服务。配对完成后，文件通过 WebRTC 在局域网直传。如果网页提示无法连接配对服务，可使用下方的便携版入口。
 
 **Windows 便携版**
+
+![TetherPin 便携版传文件示意图](docs/assets/tetherpin-portable-transfer.png)
 
 让手机和电脑接入同一个能互通的局域网。在 TetherPin 的「传文件」中启动网页传输，用手机扫码或输入程序显示的局域网地址。这个入口在只有局域网、没有外网时也能使用。手机可以上传文件，电脑可以拖入文件或文件夹，也可以用「添加共享」，手机端即可浏览和下载。上传文件保存在「更改接收目录」指定的位置。
 
