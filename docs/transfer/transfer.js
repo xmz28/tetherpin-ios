@@ -5,7 +5,8 @@ const FILE_LIMIT = 256 * 1024 * 1024;
 const CHUNK_SIZE = 16 * 1024;
 const BUFFER_LIMIT = 512 * 1024;
 const MAX_FILES = 100;
-const PAIRING_TIMEOUT = 5 * 60_000;
+const PAIRING_TIMEOUT = 10 * 60_000;
+const SIGNAL_HEARTBEAT = 15_000;
 const DIRECT_TIMEOUT = 25_000;
 const TRANSFER_TIMEOUT = 45_000;
 const localFiles = new Map();
@@ -14,6 +15,7 @@ let socket;
 let peer;
 let channel;
 let connectionTimer;
+let heartbeatTimer;
 let transferTimer;
 let receiving;
 let sending;
@@ -25,6 +27,7 @@ const guest = roomId !== null;
 ui.restart.onclick = () => location.assign(location.pathname);
 
 function closeSignaling() {
+  clearInterval(heartbeatTimer);
   if (socket && socket.readyState < WebSocket.CLOSING) socket.close();
 }
 
@@ -67,7 +70,13 @@ function startPairing() {
   };
   peer.ondatachannel = event => bindChannel(event.channel);
   socket = new WebSocket(endpoint);
+  socket.onopen = () => {
+    heartbeatTimer = setInterval(() => {
+      if (socket.readyState === WebSocket.OPEN) socket.send("ping");
+    }, SIGNAL_HEARTBEAT);
+  };
   socket.onclose = () => {
+    clearInterval(heartbeatTimer);
     if (channel?.readyState !== "open") stop("配对会话已关闭，请在电脑上重新生成二维码。");
   };
   socket.onerror = () => {
@@ -75,7 +84,7 @@ function startPairing() {
   };
   if (!guest) bindChannel(peer.createDataChannel("files"));
   socket.onmessage = async ({ data }) => {
-    if (finished) return;
+    if (finished || data === "pong") return;
     try {
       const signal = JSON.parse(data);
       if (signal.type === "ready" && !guest) {
@@ -87,7 +96,7 @@ function startPairing() {
         ui.qr.innerHTML = qr.createSvgTag(4, 4);
         ui.invite.href = invite.href;
         ui.pairing.hidden = false;
-        ui.status.textContent = "用另一台设备扫码加入。";
+        ui.status.textContent = "用另一台设备扫码加入，二维码有效期为 10 分钟。";
       } else if (signal.type === "peer" && !guest) {
         waitingForDirect();
         await sendDescription(await peer.createOffer());

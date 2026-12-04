@@ -1,4 +1,4 @@
-const ROOM_LIFETIME = 5 * 60 * 1000;
+const ROOM_LIFETIME = 10 * 60 * 1000;
 const MAX_SIGNAL_LENGTH = 48 * 1024;
 
 export default {
@@ -19,6 +19,7 @@ export default {
 export class PairingRoom {
   constructor(context) {
     this.context = context;
+    context.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
   }
 
   async fetch(request) {
