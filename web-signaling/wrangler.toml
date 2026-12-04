@@ -1,0 +1,14 @@
+name = "tetherpin-signaling"
+main = "worker.mjs"
+compatibility_date = "2025-05-01"
+
+[vars]
+PAGE_ORIGIN = "https://xmz28.github.io"
+
+[[durable_objects.bindings]]
+name = "ROOMS"
+class_name = "PairingRoom"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["PairingRoom"]

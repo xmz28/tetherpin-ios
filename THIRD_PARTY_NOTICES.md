@@ -13,3 +13,5 @@ https://github.com/shihabal3amri/DiPlay/blob/main/docs/THIRD_PARTY_NOTICES.md
 
 AirPlay uses the separately downloaded Popyachsa AirPlay receiver under GPL-3.0-or-later. Its source and notices are available from the upstream project.
 https://github.com/Recluse/Popyachsa-AirPlay
+
+The browser-based transfer page bundles QR Code Generator for JavaScript 1.4.4 by Kazuhiko Arase under the MIT license. See docs/transfer/vendor/LICENSE.txt.

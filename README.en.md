@@ -29,6 +29,8 @@ Apple Devices or iTunes must provide the Windows USB driver and services. The **
 
 ### Local file transfer
 
+Open [browser-based local file transfer](https://xmz28.github.io/tetherpin-ios/transfer/) on your computer and scan the QR code with your phone to transfer files in either direction. If your phone cannot open the public site, use the local TetherPin session below.
+
 Connect the phone and PC to the same local network. Start web transfer in the file transfer tab, then scan the QR code or open the address on the phone. Upload files from the phone, or drag files and folders into TetherPin or use the sharing menu so the phone can browse and download them. Choose where uploads go with the receive folder control.
 
 For regular access, enable Windows sharing in the same tab. In the iPhone Files app, choose **Connect to Server**, enter the displayed server address, and sign in as a registered user. Use the full Windows username shown in TetherPin and the Windows account password. A Windows PIN cannot be used for SMB. Open the **TetherPin** share.
