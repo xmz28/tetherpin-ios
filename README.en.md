@@ -119,10 +119,10 @@ Open the **About** tab next to **AirPlay** to check for updates or browse releas
 
 ## Follow and support
 
-| Douyin | Buy me a coffee · Alipay |
-| --- | --- |
-| [Open Douyin](https://v.douyin.com/x64M2NbYj0A/) | [Open Alipay support link](https://qr.alipay.com/fkx16608y1puemmltuocze0) |
-| ![Douyin QR code](assets/douyin.png) | ![Alipay QR code](assets/coffee.png) |
+| Alipay QR code | WeChat appreciation code | Douyin QR code |
+| :---: | :---: | :---: |
+| <img src="assets/coffee.png" alt="Alipay QR code" width="200"> | <img src="assets/wechat.png" alt="WeChat appreciation code" width="200"> | <img src="assets/douyin.png" alt="Douyin QR code" width="200"> |
+| [Open the Alipay link](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [View full-size WeChat code](assets/wechat.png) | [Follow on Douyin](https://v.douyin.com/x64M2NbYj0A/) |
 
 Copyright © 2026 xmz28
 
