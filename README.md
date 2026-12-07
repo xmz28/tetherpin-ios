@@ -137,10 +137,10 @@ Remove-Item Env:TETHERPIN_IDENTITY_DIR
 
 ## 关注与支持
 
-| 抖音主页 | 请我喝杯咖啡 · 支付宝 |
-| --- | --- |
-| [打开抖音主页](https://v.douyin.com/x64M2NbYj0A/) | [打开支付宝支持链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) |
-| ![抖音主页二维码](assets/douyin.png) | ![支付宝支持二维码](assets/coffee.png) |
+| 支付宝收款码 | 微信赞赏码 | 抖音关注码 |
+| :---: | :---: | :---: |
+| <img src="assets/coffee.png" alt="支付宝收款码" width="200"> | <img src="assets/wechat.png" alt="微信赞赏码" width="200"> | <img src="assets/douyin.png" alt="抖音关注码" width="200"> |
+| [打开支付宝链接](https://qr.alipay.com/fkx16608y1puemmltuocze0) | [查看微信赞赏码大图](assets/wechat.png) | [关注作者（抖音）](https://v.douyin.com/x64M2NbYj0A/) |
 
 Copyright © 2026 xmz28
 
