@@ -4,7 +4,9 @@ import os
 import secrets
 import shutil
 import socket
+import sqlite3
 import threading
+from http.cookies import CookieError, SimpleCookie
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from select import select
@@ -12,6 +14,19 @@ from stat import FILE_ATTRIBUTE_REPARSE_POINT, S_ISDIR, S_ISREG
 from tempfile import NamedTemporaryFile
 from time import monotonic
 from urllib.parse import parse_qs, quote, unquote, urlsplit
+
+from lan_inbox import DEVICE_COOKIE, Inbox
+
+ROOM_ASSETS = {
+    "": ("index.html", "text/html; charset=utf-8"),
+    "room.css": ("room.css", "text/css; charset=utf-8"),
+    "room.js": ("room.js", "text/javascript; charset=utf-8"),
+}
+PREVIEW_TYPES = {
+    ".jpg": "image/jpeg", ".jpeg": "image/jpeg", ".png": "image/png",
+    ".gif": "image/gif", ".webp": "image/webp", ".avif": "image/avif",
+}
+MAX_INBOX_FILE = 2 * 1024**3
 
 PAGE = """<!doctype html><html lang="zh-CN"><meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
@@ -155,9 +170,13 @@ class TransferServer(ThreadingHTTPServer):
 
 
 class TransferSession:
-    def __init__(self, folder, address, port=TRANSFER_PORT):
+    def __init__(self, folder, address, port=TRANSFER_PORT, *, inbox_path=None):
         self.folder = Path(folder)
         self.folder.mkdir(parents=True, exist_ok=True)
+        self.inbox = Inbox(inbox_path) if inbox_path else None
+        self.invite = secrets.token_urlsafe(24)
+        self.password_lock = threading.Lock()
+        self.password_attempts = {}
         self.token = secrets.token_urlsafe(24)
         self.prefix = f"/{self.token}/"
         self.offered = {}
@@ -171,6 +190,41 @@ class TransferSession:
         self.url = f"http://{self.host}/"
         self.worker = threading.Thread(target=self.server.serve_forever, args=(0.1,), daemon=True)
         self.worker.start()
+
+    @property
+    def invite_url(self):
+        return f"{self.url}#{self.invite}"
+
+    @property
+    def drop_url(self):
+        return f"{self.url}#upload"
+
+    def set_password(self, password):
+        with self.password_lock:
+            self.inbox.set_password(password)
+            self.password_attempts.clear()
+
+    def password_pair(self, address, password, name):
+        with self.password_lock:
+            now = monotonic()
+            self.password_attempts = {
+                key: value for key, value in self.password_attempts.items() if value[0] > now
+            }
+            expires, attempts = self.password_attempts.get(address, (now + 60, 0))
+            if attempts >= 6:
+                return 429, None
+            if not self.inbox.password_enabled():
+                return 403, None
+            if not self.inbox.verify_password(password):
+                self.password_attempts[address] = (expires, attempts + 1)
+                return 403, None
+            self.password_attempts.pop(address, None)
+            return 201, self.inbox.pair(name)
+
+    def reset_pairing(self):
+        with self.lock:
+            self.inbox.revoke_devices()
+            self.invite = secrets.token_urlsafe(24)
 
     def offer(self, paths):
         added = []
@@ -260,27 +314,58 @@ class TransferRequest(BaseHTTPRequestHandler):
         path = urlsplit(self.path).path
         if path == "/":
             return ""
+        if session.inbox and (path in ("/room.css", "/room.js") or path.startswith("/room/")):
+            return path[1:]
         if path.startswith(session.prefix):
             return path[len(session.prefix):]
         return None
 
-    def reply(self, status, content_type, body):
+    def reply(self, status, content_type, body, *, cookie=None):
         self.send_response(status)
         self.send_header("Content-Type", content_type)
         self.send_header("Content-Length", str(len(body)))
         self.send_header("Cache-Control", "no-store")
         self.send_header("Referrer-Policy", "no-referrer")
         self.send_header("X-Content-Type-Options", "nosniff")
+        self.send_header("Content-Security-Policy", (
+            "default-src 'self'; object-src 'none'; frame-ancestors 'none'; form-action 'self'"
+            if self.server.session.inbox else "frame-ancestors 'none'"
+        ))
+        if cookie:
+            self.send_header(
+                "Set-Cookie",
+                f"{DEVICE_COOKIE}={cookie}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000",
+            )
         self.end_headers()
         self.wfile.write(body)
 
     def do_GET(self):
         route = self.route()
         session = self.server.session
+        if session.inbox and route in ROOM_ASSETS:
+            filename, content_type = ROOM_ASSETS[route]
+            try:
+                body = (Path(__file__).resolve().parent / "lan_ui" / filename).read_bytes()
+            except OSError:
+                return self.send_error(500)
+            return self.reply(200, content_type, body)
         if route == "":
             page = PAGE.replace("__SESSION_PREFIX__", session.prefix)
             return self.reply(200, "text/html; charset=utf-8", page.encode())
-        relative = parse_qs(urlsplit(self.path).query).get("path", [""])[0]
+        query = parse_qs(urlsplit(self.path).query)
+        if route and route.startswith("room/"):
+            try:
+                if route == "room/access":
+                    return self.json_reply(200, {"password": session.inbox.password_enabled()})
+                device = self.inbox_device()
+                if device is None:
+                    return self.json_reply(401, {"error": "请扫码配对设备"})
+                if not route.startswith("room/shared/"):
+                    return self.get_inbox(route, query, device)
+                route = route.removeprefix("room/shared/")
+            except sqlite3.Error:
+                return self.json_reply(503, {"error": "收件箱暂时无法读取"})
+        relative = query.get("path", [""])[0]
         if route == "files":
             entries = [
                 self.entry(key, path, "") for key, path in session.shared_paths().items()
@@ -308,7 +393,15 @@ class TransferRequest(BaseHTTPRequestHandler):
             return self.reply(200, "application/json", json.dumps(
                 [entry for entry in entries if entry]
             ).encode())
-        if action != "download" or share_kind(path) != "file":
+        if action != "download":
+            return self.send_error(404)
+        return self.file_reply(path)
+
+    def file_reply(self, path, preview=False):
+        if path is None or share_kind(path) != "file":
+            return self.send_error(404)
+        content_type = PREVIEW_TYPES.get(path.suffix.lower()) if preview else None
+        if preview and not content_type:
             return self.send_error(404)
         try:
             stream = path.open("rb")
@@ -316,17 +409,112 @@ class TransferRequest(BaseHTTPRequestHandler):
             return self.send_error(404)
         with stream:
             self.send_response(200)
-            self.send_header("Content-Type", "application/octet-stream")
+            self.send_header("Content-Type", content_type or "application/octet-stream")
             self.send_header("Content-Length", str(os.fstat(stream.fileno()).st_size))
-            self.send_header("Content-Disposition", "attachment; filename*=UTF-8''" + quote(path.name))
+            disposition = "inline" if preview else "attachment"
+            self.send_header("Content-Disposition", disposition + "; filename*=UTF-8''" + quote(path.name))
             self.send_header("Cache-Control", "no-store")
             self.send_header("X-Content-Type-Options", "nosniff")
             self.end_headers()
-            try:
-                while self.server.session.active and (chunk := stream.read(CHUNK)):
-                    self.wfile.write(chunk)
-            except OSError:
-                pass
+            while self.server.session.active and (chunk := stream.read(CHUNK)):
+                self.wfile.write(chunk)
+
+    def json_reply(self, status, payload, *, cookie=None):
+        return self.reply(status, "application/json; charset=utf-8",
+                          json.dumps(payload, ensure_ascii=False).encode(), cookie=cookie)
+
+    def inbox_device(self):
+        cookies = SimpleCookie()
+        try:
+            cookies.load(self.headers.get("Cookie", ""))
+        except CookieError:
+            return None
+        token = cookies.get(DEVICE_COOKIE)
+        if token is None:
+            return None
+        return self.server.session.inbox.device(token.value)
+
+    @staticmethod
+    def inbox_id(value):
+        if value and len(value) <= 18 and value.isascii() and value.isdigit():
+            return int(value)
+        return None
+
+    def get_inbox(self, route, query, device):
+        inbox = self.server.session.inbox
+        if route == "room/device":
+            return self.json_reply(200, device)
+        if route == "room/messages":
+            after = self.inbox_id(query.get("after", [""])[0])
+            before = self.inbox_id(query.get("before", [""])[0])
+            return self.json_reply(200, inbox.messages(after, before))
+        action, _, value = route.removeprefix("room/").partition("/")
+        message_id = self.inbox_id(value)
+        if action in ("file", "preview") and message_id:
+            return self.file_reply(inbox.attachment(message_id), preview=action == "preview")
+        return self.send_error(404)
+
+    def post_inbox(self, route):
+        session = self.server.session
+        if self.headers.get("Origin") != session.url.rstrip("/"):
+            return self.send_error(403)
+        if route.startswith("room/drop/"):
+            return self.upload(route.removeprefix("room/drop/"), guest=True)
+        if route.startswith("room/upload/"):
+            device = self.inbox_device()
+            if device is None:
+                return self.json_reply(401, {"error": "设备已退出，请重新配对"})
+            return self.upload(route.removeprefix("room/upload/"), device)
+        if route not in ("room/join", "room/messages"):
+            return self.send_error(404)
+        if self.headers.get_content_type() != "application/json":
+            return self.send_error(415)
+        try:
+            size = int(self.headers["Content-Length"])
+            if not 0 < size <= 32768:
+                return self.send_error(413)
+            data = json.loads(self.rfile.read(size))
+        except (ValueError, TypeError):
+            return self.send_error(400)
+        if not isinstance(data, dict) or any(
+            any(0xD800 <= ord(char) <= 0xDFFF for char in value)
+            for value in data.values() if isinstance(value, str)
+        ):
+            return self.send_error(400)
+        if route == "room/join":
+            return self.join_inbox(data)
+        device = self.inbox_device()
+        if device is None:
+            return self.json_reply(401, {"error": "设备已退出，请重新配对"})
+        message = data.get("text")
+        if not isinstance(message, str) or not 1 <= len(message.strip()) <= 4000:
+            return self.json_reply(400, {"error": "消息长度需为 1 至 4000 字"})
+        message_id = session.inbox.add_message(device, text=message.strip())
+        if message_id is None:
+            return self.json_reply(401, {"error": "设备已退出，请重新配对"})
+        return self.json_reply(201, {"id": message_id})
+
+    def join_inbox(self, data):
+        session = self.server.session
+        name, invite, password = data.get("name"), data.get("invite"), data.get("password")
+        if not isinstance(name, str) or not 1 <= len(name.strip()) <= 24:
+            return self.json_reply(400, {"error": "请输入 1 至 24 个字符的设备名称"})
+        if isinstance(invite, str):
+            with session.lock:
+                valid = secrets.compare_digest(invite.encode(), session.invite.encode())
+                if valid:
+                    token, device = session.inbox.pair(name.strip())
+            if not valid:
+                return self.json_reply(403, {"error": "邀请链接已更新，请重新扫码或输入密码"})
+        elif isinstance(password, str) and 1 <= len(password) <= 128:
+            status, credentials = session.password_pair(self.client_address[0], password, name.strip())
+            if credentials is None:
+                reason = "尝试次数较多，请稍后再试或扫码配对" if status == 429 else "密码错误或主机未设置密码"
+                return self.json_reply(status, {"error": reason})
+            token, device = credentials
+        else:
+            return self.json_reply(403, {"error": "请输入收件箱密码或扫描邀请二维码"})
+        return self.json_reply(201, device, cookie=token)
 
     @staticmethod
     def entry(key, path, relative):
@@ -337,14 +525,22 @@ class TransferRequest(BaseHTTPRequestHandler):
 
     def do_POST(self):
         route = self.route()
+        if route and route.startswith("room/"):
+            try:
+                return self.post_inbox(route)
+            except sqlite3.Error:
+                return self.json_reply(503, {"error": "收件箱暂时无法写入"})
         if route is None or not route.startswith("upload/"):
             return self.send_error(404)
         origin = self.headers.get("Origin")
         if origin and origin != self.server.session.url.rstrip("/"):
             return self.send_error(403)
+        return self.upload(route.removeprefix("upload/"))
+
+    def upload(self, encoded_name, device=None, *, guest=False):
         if self.headers.get_content_type() != "application/octet-stream":
             return self.send_error(415)
-        name = unquote(route.removeprefix("upload/"))
+        name = unquote(encoded_name)
         if (
             not name or len(name) > 200 or name.endswith((" ", "."))
             or any(char in '<>:"/\\|?*' or ord(char) < 32 for char in name)
@@ -357,6 +553,10 @@ class TransferRequest(BaseHTTPRequestHandler):
             return self.send_error(411)
         if remaining < 0:
             return self.send_error(400)
+        size = remaining
+        record_message = guest or device is not None
+        if record_message and size > MAX_INBOX_FILE:
+            return self.json_reply(413, {"error": "单个文件最多 2 GiB"})
         session = self.server.session
         with session.lock:
             folder = session.folder
@@ -387,7 +587,24 @@ class TransferRequest(BaseHTTPRequestHandler):
                     target = folder / f"{Path(name).stem} ({number}){Path(name).suffix}"
                     number += 1
                 temporary.rename(target)
+                if record_message:
+                    try:
+                        attachment = (target.absolute(), size)
+                        if guest:
+                            message_id = session.inbox.add_drop(*attachment)
+                        else:
+                            message_id = session.inbox.add_message(device, attachment=attachment)
+                    except sqlite3.Error:
+                        target.unlink()
+                        raise
+                    if message_id is None:
+                        target.unlink()
+                        return self.json_reply(401, {"error": "设备已退出，请重新配对"})
                 session.received_count += 1
+            if guest:
+                return self.json_reply(201, {"received": True})
+            if record_message:
+                return self.json_reply(201, {"id": message_id})
             return self.reply(201, "text/plain", b"OK")
         except OSError:
             self.close_connection = True

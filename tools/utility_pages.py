@@ -2,24 +2,33 @@
 import os
 import queue
 import socket
+import sqlite3
 import subprocess
+import sys
 import threading
 import tkinter as tk
+import webbrowser
+import winreg
 from http.client import HTTPException
 from pathlib import Path
 from time import monotonic
-from tkinter import filedialog, font, messagebox, ttk
+from tkinter import filedialog, font, messagebox, simpledialog, ttk
 from zipfile import BadZipFile
 
 import pythoncom
 import pywintypes
 import qrcode
 from airplay_runtime import download_runtime, find_runtime, mirror_window_state, runtime_path
+from app_preferences import preferences_path
+from lan_inbox import Inbox
 from lan_transfer import TRANSFER_PORT, TransferSession, local_address, share_kind
 from PIL import ImageTk
 from scroll_panel import ScrollPanel
 from tkinterdnd2 import DND_FILES
 from windows_share import SHARE_NAME, configure_share, share_account, share_enabled
+
+AUTOSTART_KEY = r"Software\Microsoft\Windows\CurrentVersion\Run"
+AUTOSTART_NAME = "TetherPin LAN Inbox"
 
 
 class TransferPage(ScrollPanel):
@@ -43,14 +52,14 @@ class TransferPage(ScrollPanel):
         body.columnconfigure(1, weight=1)
         body.rowconfigure(5, weight=1)
 
-        ttk.Label(body, text="方案 1 · 网页传输（推荐）", style="Section.TLabel").grid(
+        ttk.Label(body, text="局域网收件箱", style="Section.TLabel").grid(
             row=0, column=0, columnspan=2, sticky="w"
         )
         ttk.Label(
-            body, text="临时收发：手机扫码或打开下方网址，可上传到电脑，也可下载共享文件。",
+            body, text="扫码或输入密码加入收件箱。临时投递链接可以直接上传文件。",
             style="Quiet.TLabel",
         ).grid(row=1, column=0, columnspan=2, sticky="w", pady=(4, 0))
-        self.placeholder = self.qr_image("TetherPin offline", color="#aab9b2")
+        self.placeholder = self.qr_image("TetherPin offline", color="#b2bfd3")
         self.qr = ttk.Label(body, image=self.placeholder)
         self.qr.grid(row=2, column=0, rowspan=3, padx=(0, 22), pady=8, sticky="nw")
         ttk.Label(body, textvariable=self.status, style="Status.TLabel", wraplength=420).grid(
@@ -61,13 +70,35 @@ class TransferPage(ScrollPanel):
         )
         actions = ttk.Frame(body, style="Panel.TFrame")
         actions.grid(row=4, column=1, sticky="nw")
-        self.start_button = ttk.Button(actions, text="开始传输", style="Primary.TButton",
+        self.start_button = ttk.Button(actions, text="开启收件箱", style="Primary.TButton",
                                        command=self.toggle)
         self.start_button.pack(side="left")
         self.copy_button = ttk.Button(
-            actions, text="复制网址", state="disabled", command=self.copy_link
+            actions, text="复制邀请", state="disabled", command=self.copy_link
         )
         self.copy_button.pack(side="left", padx=(8, 0))
+        self.open_room_button = ttk.Button(
+            actions, text="打开网页", state="disabled", command=self.open_room
+        )
+        self.open_room_button.pack(side="left", padx=(8, 0))
+        room_options = ttk.Frame(body, style="Panel.TFrame")
+        room_options.grid(row=6, column=0, columnspan=2, sticky="ew", pady=(8, 0))
+        self.autostart = tk.BooleanVar(value=self.get_autostart())
+        ttk.Checkbutton(
+            room_options, text="Windows 登录后自动开启收件箱", variable=self.autostart,
+            command=self.set_autostart,
+        ).pack(side="left")
+        self.reset_button = ttk.Button(
+            room_options, text="重置设备配对", state="disabled", command=self.reset_pairing,
+        )
+        self.reset_button.pack(side="right")
+        ttk.Button(room_options, text="访问密码…", command=self.edit_password).pack(
+            side="right", padx=(0, 8)
+        )
+        self.drop_button = ttk.Button(
+            actions, text="复制投递链接", state="disabled", command=self.copy_drop_link
+        )
+        self.drop_button.pack(side="left", padx=(8, 0))
         listing = ttk.Frame(body, style="Panel.TFrame")
         listing.grid(row=5, column=0, columnspan=2, sticky="nsew", pady=(12, 0))
         listing.columnconfigure(0, weight=1)
@@ -154,9 +185,9 @@ class TransferPage(ScrollPanel):
         self.after(500, self.update_status)
 
     def qr_image(self, value, color="black"):
-        qr = qrcode.QRCode(version=3, box_size=4, border=4)
+        qr = qrcode.QRCode(box_size=3, border=4)
         qr.add_data(value)
-        qr.make(fit=False)
+        qr.make(fit=True)
         image = qr.make_image(fill_color=color, back_color="white").get_image().convert("RGB")
         return ImageTk.PhotoImage(image, master=self)
 
@@ -170,22 +201,115 @@ class TransferPage(ScrollPanel):
         if self.session is not None:
             return
         try:
-            self.session = TransferSession(self.folder, local_address())
+            self.session = TransferSession(
+                self.folder, local_address(), inbox_path=preferences_path().with_name("inbox.sqlite3"),
+            )
         except OSError as error:
             if error.errno in (98, 10013, 10048) or getattr(error, "winerror", None) in (10013, 10048):
                 self.status.set(f"无法监听端口 {TRANSFER_PORT}。请关闭旧版传输窗口后重试。")
             else:
                 self.status.set(f"启动失败。请检查局域网和接收目录。{error}")
             return
-        self.link.set(self.session.url)
-        self.image = self.qr_image(self.session.url)
-        self.qr.configure(image=self.image)
-        self.start_button.configure(text="停止传输")
+        except sqlite3.Error:
+            self.status.set("无法打开本机收件箱数据库。")
+            return
+        self.update_invite()
+        self.start_button.configure(text="停止收件箱")
+        self.open_room_button.configure(state="normal")
+        self.reset_button.configure(state="normal")
+        self.drop_button.configure(state="normal")
         self.add_button.configure(state="normal")
         self.share_feedback.set("")
         self.refresh_listing()
         self.copy_button.configure(state="normal")
         self.update_summary()
+
+    def update_invite(self):
+        self.link.set(self.session.url)
+        self.image = self.qr_image(self.session.invite_url, color="#19263e")
+        self.qr.configure(image=self.image)
+
+    def edit_password(self):
+        try:
+            inbox = self.session.inbox if self.session else Inbox(
+                preferences_path().with_name("inbox.sqlite3")
+            )
+            configured = inbox.password_enabled()
+            prompt = "输入新密码。留空并确认可关闭密码入口。" if configured else "为收件箱设置密码。"
+            password = simpledialog.askstring("收件箱访问密码", prompt, show="●", parent=self)
+            if password is None or (not password and not configured):
+                return
+            if not password and not messagebox.askyesno(
+                "关闭密码入口", "关闭密码登录？已配对设备仍可直接打开收件箱。", parent=self,
+            ):
+                return
+            if self.session:
+                self.session.set_password(password)
+            else:
+                inbox.set_password(password)
+        except (OSError, sqlite3.Error, ValueError) as error:
+            messagebox.showerror("无法保存密码", str(error), parent=self)
+            return
+        message = "密码已保存。打开收件箱网址即可输入密码加入。" if password else "密码入口已关闭，可继续扫码配对。"
+        messagebox.showinfo("收件箱访问密码", message, parent=self)
+
+    def copy_drop_link(self):
+        if self.session:
+            self.clipboard_clear()
+            self.clipboard_append(self.session.drop_url)
+            self.drop_button.configure(text="已复制")
+            self.after(1200, lambda: self.drop_button.configure(text="复制投递链接"))
+
+    def reset_pairing(self):
+        if self.session is None or not messagebox.askyesno(
+            "重置设备配对", "让已配对的设备重新扫码？本机历史和附件会保留。", parent=self,
+        ):
+            return
+        try:
+            self.session.reset_pairing()
+        except sqlite3.Error:
+            self.status.set("无法更新设备配对，请稍后重试。")
+            return
+        self.update_invite()
+        self.status.set("邀请已更新，设备可重新扫码配对。")
+
+    def open_room(self):
+        if self.session:
+            webbrowser.open(self.session.invite_url)
+
+    @staticmethod
+    def get_autostart():
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY) as key:
+                winreg.QueryValueEx(key, AUTOSTART_NAME)
+            return True
+        except OSError:
+            return False
+
+    def set_autostart(self):
+        try:
+            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, AUTOSTART_KEY) as key:
+                if self.autostart.get():
+                    args = [sys.executable]
+                    if not getattr(sys, "frozen", False):
+                        args.append(str(Path(sys.argv[0]).resolve()))
+                    command = subprocess.list2cmdline([*args, "--lan-host"])
+                    if len(command) > 260:
+                        raise ValueError("请把 TetherPin 放到路径较短的目录。")
+                    winreg.SetValueEx(key, AUTOSTART_NAME, 0, winreg.REG_SZ, command)
+                else:
+                    try:
+                        winreg.DeleteValue(key, AUTOSTART_NAME)
+                    except FileNotFoundError:
+                        pass
+        except (OSError, ValueError) as error:
+            self.autostart.set(self.get_autostart())
+            messagebox.showerror("无法更新自启动", str(error), parent=self)
+
+    def start_on_login(self, remaining=6):
+        self.start()
+        if self.session is None and remaining:
+            self.after(3000, self.start_on_login, remaining - 1)
 
     def stop(self):
         if self.session is None:
@@ -195,7 +319,10 @@ class TransferPage(ScrollPanel):
         self.link.set("")
         self.qr.configure(image=self.placeholder)
         self.image = None
-        self.start_button.configure(text="开始传输")
+        self.start_button.configure(text="开启收件箱")
+        self.open_room_button.configure(state="disabled")
+        self.reset_button.configure(state="disabled")
+        self.drop_button.configure(state="disabled")
         self.add_button.configure(state="disabled")
         self.share_feedback.set("")
         self.refresh_listing()
@@ -258,9 +385,9 @@ class TransferPage(ScrollPanel):
 
     def copy_link(self):
         self.clipboard_clear()
-        self.clipboard_append(self.link.get())
+        self.clipboard_append(self.session.invite_url)
         self.copy_button.configure(text="已复制")
-        self.after(1200, lambda: self.copy_button.configure(text="复制网址"))
+        self.after(1200, lambda: self.copy_button.configure(text="复制邀请"))
 
     def choose_folder(self):
         path = filedialog.askdirectory(parent=self, mustexist=True, initialdir=self.folder)
@@ -357,7 +484,7 @@ class TransferPage(ScrollPanel):
         with self.session.lock:
             received = self.session.received_count
             offered = len(self.session.offered)
-        self.status.set(f"同一局域网内可直接打开下方地址。已接收 {received} 个文件 · 共享 {offered} 项")
+        self.status.set(f"同一局域网可扫码配对 · 本次接收 {received} 个文件 · 共享 {offered} 项")
 
 
 class AirPlayPage(ttk.Frame):

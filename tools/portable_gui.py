@@ -10,7 +10,7 @@ import threading
 import tkinter as tk
 import urllib.request
 from pathlib import Path
-from tkinter import messagebox, ttk
+from tkinter import messagebox, simpledialog, ttk
 from types import SimpleNamespace
 
 import app_updates
@@ -22,7 +22,7 @@ from tkinterdnd2 import TkinterDnD
 from utility_pages import AirPlayPage, TransferPage
 
 from iap2_location_bridge_windows.auth import AuthenticationProvider
-from iap2_location_bridge_windows.profile import coordinate
+from iap2_location_bridge_windows.profile import coordinate, location_parameters
 
 PRESETS = {
     "香港 · 九龙": (22.3193, 114.1694),
@@ -112,6 +112,10 @@ def open_apple_devices():
 class LocationApp:
     def __init__(self, root):
         self.root = root
+        self.location_save_job = None
+        self.favorites = [None] * 3
+        self.altitude = tk.StringVar(value="10.0")
+        self.hdop = tk.StringVar(value="0.9")
         self.messages = queue.SimpleQueue()
         self.stopped = threading.Event()
         self.worker = None
@@ -128,31 +132,31 @@ class LocationApp:
         root.title("TetherPin · iPhone 工具")
         root.geometry("1080x650")
         root.minsize(820, 560)
-        root.configure(bg="#edf1ee")
+        root.configure(bg="#f2f3f8")
         style = ttk.Style(root)
         style.theme_use("clam")
         font = ("Microsoft YaHei UI", 10)
         style.configure(".", font=font)
-        style.configure("Shell.TFrame", background="#edf1ee")
+        style.configure("Shell.TFrame", background="#f2f3f8")
         style.configure("Panel.TFrame", background="#ffffff")
-        style.configure("Map.TFrame", background="#dfe8e5")
-        style.configure("TLabel", foreground="#183329", background="#ffffff")
-        style.configure("Header.TLabel", foreground="#17352b", background="#edf1ee",
+        style.configure("Map.TFrame", background="#e5ebf3")
+        style.configure("TLabel", foreground="#202630", background="#ffffff")
+        style.configure("Header.TLabel", foreground="#141b27", background="#f2f3f8",
                         font=("Microsoft YaHei UI", 22, "bold"))
-        style.configure("Subtitle.TLabel", foreground="#4f665e", background="#edf1ee")
+        style.configure("Subtitle.TLabel", foreground="#596477", background="#f2f3f8")
         style.configure("Section.TLabel", font=("Microsoft YaHei UI", 14, "bold"))
-        style.configure("Quiet.TLabel", foreground="#50665d")
-        style.configure("Status.TLabel", foreground="#244b3d", background="#e8f2ed", padding=12)
-        style.configure("TButton", padding=(9, 5), background="#edf2ef", foreground="#204638",
+        style.configure("Quiet.TLabel", foreground="#566174")
+        style.configure("Status.TLabel", foreground="#174679", background="#e9f3ff", padding=12)
+        style.configure("TButton", padding=(9, 5), background="#eef2fa", foreground="#263958",
                         borderwidth=0, focusthickness=1)
         style.configure("Map.TButton", padding=(4, 2), background="#ffffff",
                         font=("Segoe UI", 13, "bold"))
-        style.configure("Primary.TButton", background="#146550", foreground="#ffffff",
+        style.configure("Primary.TButton", background="#096bdb", foreground="#ffffff",
                         font=("Microsoft YaHei UI", 10, "bold"))
-        style.map("Primary.TButton", background=[("disabled", "#dce7e0"), ("active", "#0f503f")],
+        style.map("Primary.TButton", background=[("disabled", "#dfe7f5"), ("active", "#095ab8")],
                   foreground=[("disabled", "#48645a"), ("!disabled", "#ffffff")])
         style.configure("TCombobox", padding=6, arrowsize=16)
-        style.configure("TEntry", padding=6, fieldbackground="#f6f8f7")
+        style.configure("TEntry", padding=6, fieldbackground="#f5f7fc")
 
         shell = ttk.Frame(root, padding=(18, 12, 18, 12), style="Shell.TFrame")
         shell.pack(fill="both", expand=True)
@@ -172,7 +176,7 @@ class LocationApp:
         self.location_page = content
         tabs.add(content, text="  定位  ")
         self.transfer_page = TransferPage(tabs, preferences.get("receive_folder"))
-        tabs.add(self.transfer_page, text="  传文件  ")
+        tabs.add(self.transfer_page, text="  局域网收件箱  ")
         self.airplay_page = AirPlayPage(tabs)
         tabs.add(self.airplay_page, text="  投屏  ")
         self.about = AboutPage(tabs, self.update_busy, self.close)
@@ -183,13 +187,17 @@ class LocationApp:
         tabs.bind("<<NotebookTabChanged>>", self.tab_changed)
         content.columnconfigure(0, weight=1)
         content.rowconfigure(0, weight=1)
-        self.map = MapPicker(content, self.pick_location)
+        self.map = MapPicker(content, self.pick_location, self.queue_location_save)
         self.map.grid(row=0, column=0, sticky="nsew", padx=(0, 14))
-        self.sidebar = ScrollPanel(content)
-        self.sidebar.grid(row=0, column=1, sticky="nsew")
+        controls = ttk.Frame(content, style="Panel.TFrame")
+        controls.grid(row=0, column=1, sticky="nsew")
+        controls.rowconfigure(0, weight=1)
+        controls.columnconfigure(0, weight=1)
+        self.sidebar = ScrollPanel(controls)
+        self.sidebar.grid(row=0, column=0, sticky="nsew")
         side = self.sidebar.body
         side.columnconfigure(0, weight=1)
-        ttk.Label(side, text="1. 连接 iPhone", style="Section.TLabel").grid(row=0, sticky="w")
+        ttk.Label(side, text="连接 iPhone", style="Section.TLabel").grid(row=0, sticky="w")
         ttk.Label(side, textvariable=self.usb_status, style="Quiet.TLabel", wraplength=220).grid(
             row=1, sticky="ew", pady=(5, 7)
         )
@@ -204,7 +212,7 @@ class LocationApp:
             row=0, column=1
         )
         ttk.Separator(side).grid(row=3, sticky="ew", pady=(0, 9))
-        ttk.Label(side, text="2. 选择位置", style="Section.TLabel").grid(row=4, sticky="w")
+        ttk.Label(side, text="选择位置", style="Section.TLabel").grid(row=4, sticky="w")
         ttk.Label(side, text="地点预设", style="Quiet.TLabel").grid(row=5, sticky="w", pady=(6, 4))
         self.selector = ttk.Combobox(
             side, textvariable=self.place, values=(*PRESETS, CUSTOM), state="readonly", width=25,
@@ -229,23 +237,182 @@ class LocationApp:
 
         self.location_button = ttk.Button(side, text="使用电脑当前位置", command=self.locate_computer)
         self.location_button.grid(row=8, sticky="ew", pady=(8, 9))
-        ttk.Separator(side).grid(row=9, sticky="ew", pady=(0, 9))
-        ttk.Label(side, text="3. 模拟定位", style="Section.TLabel").grid(row=10, sticky="w")
-        actions = ttk.Frame(side, style="Panel.TFrame")
-        actions.grid(row=11, sticky="ew", pady=(6, 8))
+        footer = ttk.Frame(controls, style="Panel.TFrame", padding=(14, 0, 14, 12))
+        footer.grid(row=1, column=0, sticky="ew")
+        ttk.Separator(footer).pack(fill="x", pady=(0, 8))
+        actions = ttk.Frame(footer, style="Panel.TFrame")
+        actions.pack(fill="x", pady=(0, 8))
         self.start_button = ttk.Button(
             actions, text="开始模拟", style="Primary.TButton", command=self.start
         )
         self.start_button.pack(side="left", fill="x", expand=True)
         self.stop_button = ttk.Button(actions, text="停止", command=self.stop, state="disabled")
         self.stop_button.pack(side="left", padx=(7, 0))
-        ttk.Label(side, textvariable=self.status, style="Status.TLabel", wraplength=220,
-                  justify="left").grid(row=12, sticky="ew")
+        ttk.Label(footer, textvariable=self.status, style="Status.TLabel", wraplength=234,
+                  justify="left").pack(fill="x")
+        ttk.Label(side, text="常用地点", style="Quiet.TLabel").grid(
+            row=9, sticky="w", pady=(3, 4)
+        )
+        self.favorite_buttons = []
+        for index in range(3):
+            favorite = ttk.Frame(side, style="Panel.TFrame")
+            favorite.grid(row=10 + index, sticky="ew", pady=(0, 4))
+            button = ttk.Button(favorite, command=lambda slot=index: self.use_favorite(slot))
+            button.pack(side="left", fill="x", expand=True)
+            options = ttk.Menubutton(favorite, text="···", width=3)
+            options.pack(side="left", padx=(5, 0))
+            menu = tk.Menu(options, tearoff=False)
+            menu.add_command(label="保存当前选点…", command=lambda slot=index: self.save_favorite(slot))
+            menu.add_command(label="重命名…", command=lambda slot=index: self.rename_favorite(slot))
+            menu.add_command(label="清空收藏位", command=lambda slot=index: self.clear_favorite(slot))
+            options.configure(menu=menu)
+            self.favorite_buttons.append((button, menu))
+
+        self.advanced_button = ttk.Button(side, text="定位参数 ▸", command=self.toggle_parameters)
+        self.advanced_button.grid(row=13, sticky="ew", pady=(3, 4))
+        self.advanced = ttk.Frame(side, style="Panel.TFrame")
+        self.advanced.grid(row=14, sticky="ew", pady=(0, 7))
+        for column, label, value in ((0, "海拔（米）", self.altitude), (1, "HDOP", self.hdop)):
+            self.advanced.columnconfigure(column, weight=1)
+            ttk.Label(self.advanced, text=label, style="Quiet.TLabel").grid(row=0, column=column)
+            entry = ttk.Entry(self.advanced, textvariable=value, width=11)
+            entry.grid(row=1, column=column, sticky="ew", padx=3, pady=(4, 0))
+            entry.bind("<FocusOut>", self.queue_location_save)
+            entry.bind("<Return>", self.queue_location_save)
+        self.advanced.grid_remove()
         root.protocol("WM_DELETE_WINDOW", self.close)
-        self.select_place()
+        self.restore_location(preferences.get("location"))
+        self.refresh_favorites()
         root.after(75, self.poll)
         root.after(300, self.check_usb_support)
         root.after(2500, self.poll_usb_device)
+
+    def toggle_parameters(self):
+        visible = bool(self.advanced.grid_info())
+        if visible:
+            self.advanced.grid_remove()
+        else:
+            self.advanced.grid()
+        self.advanced_button.configure(text="定位参数 ▸" if visible else "定位参数 ▾")
+
+    @staticmethod
+    def saved_point(raw):
+        if not isinstance(raw, (list, tuple)) or len(raw) != 2:
+            return None
+        try:
+            lat, lon = map(float, raw)
+            coordinate(lat, True)
+            coordinate(lon, False)
+            return lat, lon
+        except (ValueError, TypeError):
+            return None
+
+    def set_parameters(self, raw):
+        try:
+            altitude, hdop = location_parameters(*map(float, raw))
+        except (ValueError, TypeError):
+            altitude, hdop = 10.0, 0.9
+        self.altitude.set(str(altitude))
+        self.hdop.set(str(hdop))
+
+    def restore_location(self, saved):
+        saved = saved if isinstance(saved, dict) else {}
+        point = self.saved_point(saved.get("point"))
+        place = saved.get("place")
+        if point and isinstance(place, str) and place in PRESETS and point == PRESETS[place]:
+            self.place.set(place)
+            self.select_place()
+        elif point:
+            self.pick_location(*point)
+        else:
+            self.select_place()
+        view = saved.get("view")
+        if isinstance(view, list) and len(view) == 3:
+            center = self.saved_point(view[:2])
+            zoom = view[2]
+            if center and type(zoom) in (int, float) and 2 <= zoom <= 19:
+                self.map.set_view(*center, zoom)
+        self.set_parameters(saved.get("parameters"))
+        favorites = saved.get("favorites")
+        if isinstance(favorites, list):
+            for index, favorite in enumerate(favorites[:3]):
+                if (isinstance(favorite, dict) and isinstance(favorite.get("name"), str)
+                        and self.saved_point(favorite.get("point"))):
+                    self.favorites[index] = favorite
+
+    def queue_location_save(self, _event=None):
+        if self.location_save_job is not None:
+            self.root.after_cancel(self.location_save_job)
+        self.location_save_job = self.root.after(350, self.save_location)
+
+    def save_location(self):
+        if self.location_save_job is not None:
+            self.root.after_cancel(self.location_save_job)
+            self.location_save_job = None
+        point = self.saved_point((self.latitude.get(), self.longitude.get())) or self.map.pin
+        try:
+            parameters = location_parameters(float(self.altitude.get()), float(self.hdop.get()))
+        except ValueError:
+            saved = load_preferences().get("location")
+            parameters = saved.get("parameters") if isinstance(saved, dict) else None
+        save_preferences(location={
+            "place": self.place.get(), "point": point,
+            "view": [self.map.center_lat, self.map.center_lon, self.map.zoom],
+            "parameters": parameters, "favorites": self.favorites,
+        })
+
+    def refresh_favorites(self):
+        for index, (button, menu) in enumerate(self.favorite_buttons):
+            favorite = self.favorites[index]
+            button.configure(text=favorite["name"] if favorite else f"＋ 收藏 {index + 1}")
+            for item in (1, 2):
+                menu.entryconfigure(item, state="normal" if favorite else "disabled")
+
+    def use_favorite(self, index):
+        if self.worker:
+            return
+        favorite = self.favorites[index]
+        if not favorite:
+            self.save_favorite(index)
+            return
+        point = self.saved_point(favorite["point"])
+        self.pick_location(*point)
+        self.map.set_pin(*point, recenter=True)
+        self.set_parameters(favorite.get("parameters"))
+        self.queue_location_save()
+
+    def save_favorite(self, index):
+        if self.worker:
+            return
+        try:
+            point = self.coordinates()
+            parameters = location_parameters(float(self.altitude.get()), float(self.hdop.get()))
+        except ValueError:
+            self.status.set("请先选取有效坐标，并检查海拔和 HDOP。")
+            return
+        favorite = self.favorites[index]
+        name = self.ask_favorite_name(favorite["name"] if favorite else f"收藏 {index + 1}")
+        if name:
+            self.favorites[index] = {"name": name, "point": point, "parameters": parameters}
+            self.refresh_favorites()
+            self.save_location()
+
+    def ask_favorite_name(self, initial):
+        name = simpledialog.askstring("常用地点", "地点名称", initialvalue=initial, parent=self.root)
+        return name.strip()[:20] if name else None
+
+    def rename_favorite(self, index):
+        favorite = self.favorites[index]
+        name = self.ask_favorite_name(favorite["name"])
+        if name:
+            favorite["name"] = name
+            self.refresh_favorites()
+            self.save_location()
+
+    def clear_favorite(self, index):
+        self.favorites[index] = None
+        self.refresh_favorites()
+        self.save_location()
 
     def tab_changed(self, event):
         selected = event.widget.select()
@@ -293,6 +460,7 @@ class LocationApp:
         self.longitude.set(f"{longitude:.6f}")
         self.map.set_pin(latitude, longitude)
         self.select_place()
+        self.queue_location_save()
 
     def coordinates(self):
         latitude, longitude = float(self.latitude.get()), float(self.longitude.get())
@@ -394,11 +562,17 @@ class LocationApp:
         except ValueError:
             self.status.set("请输入十进制度坐标。纬度 −90 至 90，经度 −180 至 180。")
             return
+        try:
+            altitude, hdop = location_parameters(float(self.altitude.get()), float(self.hdop.get()))
+        except ValueError:
+            self.status.set("海拔范围 −12000 至 100000 米，HDOP 范围 0.1 至 99.9。")
+            return
         self.sync_pin()
+        self.save_location()
         self.map.pick_enabled = False
         self.stopped.clear()
         self.status.set("正在准备 USB 定位…")
-        self.worker = threading.Thread(target=self.run, args=(latitude, longitude), daemon=True)
+        self.worker = threading.Thread(target=self.run, args=(latitude, longitude, altitude, hdop), daemon=True)
         self.selector.configure(state="disabled")
         self.lat_entry.configure(state="readonly")
         self.lon_entry.configure(state="readonly")
@@ -414,6 +588,7 @@ class LocationApp:
         self.status.set("正在停止…")
 
     def close(self):
+        self.save_location()
         save_preferences(tab=self.tabs.index(self.tabs.select()),
                          receive_folder=str(self.transfer_page.folder))
         self.transfer_page.stop()
@@ -499,7 +674,7 @@ class LocationApp:
     def update(self, message):
         self.messages.put(("status", message))
 
-    def run(self, latitude, longitude):
+    def run(self, latitude, longitude, altitude, hdop):
         try:
             from import_diplay_identity import IdentityImportError
             from local_mfi_v3_helper import ProviderError
@@ -531,7 +706,7 @@ class LocationApp:
         async def send(provider):
             args = SimpleNamespace(
                 transport="usb", command="send", auth_helper=None, duration=900, interval=1,
-                latitude=latitude, longitude=longitude,
+                latitude=latitude, longitude=longitude, altitude=altitude, hdop=hdop,
             )
             task = asyncio.create_task(cli.run(args, provider=provider, report=report))
             try:
@@ -589,7 +764,11 @@ def main():
         threading.Thread(target=app_updates.cleanup_installer, args=(Path(sys.argv[2]),),
                          daemon=True).start()
     root = TkinterDnD.Tk()
-    LocationApp(root)
+    app = LocationApp(root)
+    if "--lan-host" in sys.argv[1:]:
+        app.tabs.select(app.transfer_page)
+        root.after(700, app.transfer_page.start_on_login)
+        root.after(50, root.iconify)
     root.mainloop()
 
 

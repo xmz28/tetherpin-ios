@@ -100,7 +100,11 @@ async def run(args, *, provider=None, report=emit):
                     if now - last_sent.get(i, -math.inf) >= max(args.interval, intervals.get(i, 1))
                 )
                 if due:
-                    sentences = location_sentences(args.latitude, args.longitude)
+                    sentences = location_sentences(
+                        args.latitude, args.longitude,
+                        altitude=getattr(args, "altitude", 10.0),
+                        hdop=getattr(args, "hdop", 0.9),
+                    )
                     await link.send(location_message([sentences[i] for i in due]))
                     last_sent.update({i: now for i in due})
                     sent_count += 1

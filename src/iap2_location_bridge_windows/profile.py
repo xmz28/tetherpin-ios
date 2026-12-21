@@ -58,14 +58,24 @@ def sentence(body: str) -> str:
     return f"${body}*{checksum:02X}\r\n"
 
 
-def location_sentences(latitude: float, longitude: float, when: datetime | None = None):
+def location_parameters(altitude: float, hdop: float) -> tuple[float, float]:
+    if not -12000 <= altitude <= 100000 or not 0.1 <= hdop <= 99.9:
+        raise ValueError("Altitude or HDOP out of range")
+    return altitude, hdop
+
+
+def location_sentences(
+    latitude: float, longitude: float, when: datetime | None = None,
+    *, altitude: float = 10.0, hdop: float = 0.9,
+):
+    altitude, hdop = location_parameters(altitude, hdop)
     when = (when or datetime.now(UTC)).astimezone(UTC)
     lat, north = coordinate(latitude, True)
     lon, east = coordinate(longitude, False)
     clock = when.strftime("%H%M%S") + ".00"
     date = when.strftime("%d%m%y")
     return {
-        1: sentence(f"GPGGA,{clock},{lat},{north},{lon},{east},1,08,0.9,10.0,M,0.0,M,,"),
+        1: sentence(f"GPGGA,{clock},{lat},{north},{lon},{east},1,08,{hdop:.1f},{altitude:.1f},M,0.0,M,,"),
         2: sentence(f"GPRMC,{clock},A,{lat},{north},{lon},{east},0.0,0.0,{date},,,A"),
     }
 

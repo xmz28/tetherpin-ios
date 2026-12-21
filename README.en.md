@@ -37,7 +37,7 @@ Both devices need access to the web page and its pairing service. Once paired, f
 
 **Portable Windows app**
 
-Connect the phone and PC to the same local network and make sure they can reach each other. Start web transfer in TetherPin's file transfer tab, then scan the QR code or enter the displayed local address on the phone. This mode works on a local network without internet access. Upload files from the phone, or drag files and folders into TetherPin or use the sharing menu so the phone can browse and download them. Choose where uploads go with the receive folder control.
+Connect the devices to the same reachable local network. Open the LAN inbox in TetherPin and scan the QR code to pair, or set a password and enter it at the displayed address. The upload-only link accepts files without pairing. Paired devices can exchange text, photos and files, with history stored on the host. Use the sharing menu to offer files and folders, and choose a receive directory. The host can start at Windows sign-in. The local web page uses HTTP, so use it on a trusted network.
 
 For regular access, enable Windows sharing in the same tab. In the iPhone Files app, choose **Connect to Server**, enter the displayed server address, and sign in as a registered user. Use the full Windows username shown in TetherPin and the Windows account password. A Windows PIN cannot be used for SMB. Open the **TetherPin** share.
 
@@ -56,7 +56,7 @@ Connect the iPhone and PC to the same local network. Open the AirPlay tab, downl
 
 1. Connect an iPhone with a data-capable USB cable, unlock it, and trust the computer. Confirm Apple Devices can see the phone.
 2. On the iPhone, enable **Settings → Privacy & Security → Location Services → System Services → System Customization**. Allow Apple Maps to use precise location.
-3. Choose a preset, click the map, or enter coordinates, then click **Start simulation**.
+3. Choose a preset, click the map, or enter coordinates, then click **Start simulation**. The map restores the last view and selected point. Three favorites and optional altitude and HDOP settings are available.
 4. Open Apple Maps and tap **My Location** to check the blue dot. If needed, keep the cable and program running, turn Location Services off for about 10 seconds, then turn it back on and request the location again.
 5. Click **Stop**, unplug USB, and request the real location again in Apple Maps to confirm it has recovered.
 
