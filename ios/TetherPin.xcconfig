@@ -1,0 +1,13 @@
+CODE_SIGN_STYLE = Automatic
+CURRENT_PROJECT_VERSION = 1
+GENERATE_INFOPLIST_FILE = YES
+INFOPLIST_FILE = TetherPin-Info.plist
+INFOPLIST_KEY_CFBundleDisplayName = TetherPin
+INFOPLIST_KEY_NSLocationWhenInUseUsageDescription = 显示手机位置，并检查系统采用的定位来源。
+INFOPLIST_KEY_UIApplicationSceneManifest_Generation = YES
+INFOPLIST_KEY_UILaunchScreen_Generation = YES
+MARKETING_VERSION = 0.1.0
+PRODUCT_BUNDLE_IDENTIFIER = com.xmz28.tetherpin
+PRODUCT_NAME = $(TARGET_NAME)
+SWIFT_OBJC_BRIDGING_HEADER = Vendor/Reloc/Reloc-Bridging-Header.h
+TARGETED_DEVICE_FAMILY = 1

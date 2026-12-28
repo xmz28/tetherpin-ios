@@ -1,0 +1,127 @@
+// !$*UTF8*$!
+{
+    archiveVersion = 1;
+    classes = {};
+    objectVersion = 77;
+    objects = {
+        A10000000000000000000001 = {
+            isa = PBXProject;
+            attributes = { LastSwiftUpdateCheck = 2630; LastUpgradeCheck = 2630; };
+            buildConfigurationList = A10000000000000000000009;
+            developmentRegion = "zh-Hans";
+            knownRegions = ("zh-Hans", Base);
+            mainGroup = A10000000000000000000002;
+            preferredProjectObjectVersion = 77;
+            productRefGroup = A10000000000000000000005;
+            projectDirPath = "";
+            projectRoot = "";
+            targets = (A10000000000000000000006);
+        };
+        A10000000000000000000002 = {
+            isa = PBXGroup;
+            children = (A10000000000000000000003, A10000000000000000000004, A10000000000000000000005);
+            sourceTree = "<group>";
+        };
+        A10000000000000000000003 = {
+            isa = PBXFileSystemSynchronizedRootGroup;
+            path = TetherPin;
+            sourceTree = "<group>";
+        };
+        A10000000000000000000004 = {
+            isa = PBXFileSystemSynchronizedRootGroup;
+            path = Vendor/Reloc;
+            sourceTree = "<group>";
+        };
+        A10000000000000000000005 = {
+            isa = PBXGroup;
+            children = (A10000000000000000000007);
+            name = Products;
+            sourceTree = "<group>";
+        };
+        A10000000000000000000006 = {
+            isa = PBXNativeTarget;
+            buildConfigurationList = A1000000000000000000000A;
+            buildPhases = (A10000000000000000000008, A10000000000000000000010);
+            buildRules = ();
+            dependencies = ();
+            fileSystemSynchronizedGroups = (A10000000000000000000003, A10000000000000000000004);
+            name = TetherPin;
+            productName = TetherPin;
+            productReference = A10000000000000000000007;
+            productType = "com.apple.product-type.application";
+        };
+        A10000000000000000000007 = {
+            isa = PBXFileReference;
+            explicitFileType = wrapper.application;
+            path = TetherPin.app;
+            sourceTree = BUILT_PRODUCTS_DIR;
+        };
+        A10000000000000000000008 = {
+            isa = PBXSourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
+        A10000000000000000000010 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000013, A10000000000000000000014); runOnlyForDeploymentPostprocessing = 0; };
+        A10000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = file; path = TetherPin/certificate.p7b; sourceTree = "<group>"; };
+        A10000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = file; path = TetherPin/identity.pk8; sourceTree = "<group>"; };
+        A10000000000000000000013 = { isa = PBXBuildFile; fileRef = A10000000000000000000011; };
+        A10000000000000000000014 = { isa = PBXBuildFile; fileRef = A10000000000000000000012; };
+        A10000000000000000000009 = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A1000000000000000000000B, A1000000000000000000000C);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A1000000000000000000000A = {
+            isa = XCConfigurationList;
+            buildConfigurations = (A1000000000000000000000D, A1000000000000000000000E);
+            defaultConfigurationIsVisible = 0;
+            defaultConfigurationName = Release;
+        };
+        A1000000000000000000000B = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                CLANG_ENABLE_OBJC_ARC = YES;
+                GCC_OPTIMIZATION_LEVEL = 0;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_OPTIMIZATION_LEVEL = "-Onone";
+                SWIFT_VERSION = 5.0;
+            };
+            name = Debug;
+        };
+        A1000000000000000000000C = {
+            isa = XCBuildConfiguration;
+            buildSettings = {
+                CLANG_ENABLE_MODULES = YES;
+                CLANG_ENABLE_OBJC_ARC = YES;
+                IPHONEOS_DEPLOYMENT_TARGET = 17.0;
+                SDKROOT = iphoneos;
+                SWIFT_COMPILATION_MODE = wholemodule;
+                SWIFT_VERSION = 5.0;
+            };
+            name = Release;
+        };
+        A1000000000000000000000D = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = A1000000000000000000000F;
+            buildSettings = {};
+            name = Debug;
+        };
+        A1000000000000000000000E = {
+            isa = XCBuildConfiguration;
+            baseConfigurationReference = A1000000000000000000000F;
+            buildSettings = {};
+            name = Release;
+        };
+        A1000000000000000000000F = {
+            isa = PBXFileReference;
+            lastKnownFileType = text.xcconfig;
+            path = TetherPin.xcconfig;
+            sourceTree = SOURCE_ROOT;
+        };
+    };
+    rootObject = A10000000000000000000001;
+}
