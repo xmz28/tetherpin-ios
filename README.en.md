@@ -6,7 +6,15 @@
 
 **Move files between Windows and iPhone, mirror the screen or set a location over USB.** For a quick transfer you can use the browser alone.
 
-## Download and run
+## On-device location testing for iPhone
+
+[Download the unsigned iOS 1.0.0 IPA](https://github.com/xmz28/tetherpin-ios/releases/download/ios-v1.0.0/TetherPin-1.0.0.ipa) · [Build and usage notes in Chinese](ios/README.md)
+
+Sign and install the IPA, allow precise location, pick a point and tap 开始定位. Tap the map again to move the target. Check the source and distance in 实测与日志. Tap 停止并恢复 and verify that the phone has resumed normal positioning.
+
+The deployment target is iOS 17. The development build was tested on an iPhone 17 Pro Max running iOS 27.2.1. Private accessory interfaces may change between system versions. The IPA contains a shared accessory certificate and extractable private key. Both are excluded from source archives.
+
+## Windows download and setup
 
 Download [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe) from the [latest release](https://github.com/xmz28/tetherpin-ios/releases/latest) and run it on Windows x64.
 
