@@ -1,23 +1,20 @@
-# TetherPin
+![TetherPin](docs/images/banner.webp)
 
 **简体中文** · [English](README.en.md)
 
-Windows 上的 iPhone 工具，提供 USB 配件定位、局域网传文件和 AirPlay 投屏。定位页可在 OpenStreetMap 中选点，也可选择地点预设或输入经纬度。默认位置为香港九龙。
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/xmz28/tetherpin-ios/releases/latest) [![Release](https://img.shields.io/github/v/release/xmz28/tetherpin-ios)](https://github.com/xmz28/tetherpin-ios/releases/latest)
 
-## 功能
-
-- 地图点击选点、拖动平移、平滑缩放，加载新瓦片时保留已浏览地图作缓冲。
-- 香港九龙、东京、新加坡、旧金山预设，以及手动输入十进制度经纬度。
-- 本机位置优先查询 Windows 定位服务，可利用 Wi-Fi 等系统定位来源，失败后查询出口 IP 的大致位置。
-- 开始和停止 USB 定位，显示连接、配件认证和坐标发送状态。
-- 提供官方 Apple 设备的安装入口。
-- 局域网双向传文件。两端可直接用浏览器扫码互传，也可通过 Windows 便携版开启本地网页共享或 SMB 共享。
-- 「投屏」支持把 iPhone 屏幕通过 AirPlay 镜像到 Windows。首次下载接收器，后续可从程序直接启动。
-- 「关于」提供检查更新、版本记录和作者入口。抖音与支付宝入口悬停可显示二维码。
+**在 Windows 和 iPhone 之间传文件、镜像屏幕，或通过 USB 设置位置。** 只想临时传文件，可以直接用网页版。
 
 ## 下载与运行
 
 从 [Latest Release](https://github.com/xmz28/tetherpin-ios/releases/latest) 下载 [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe)，双击运行。
+
+| 想做什么 | 从这里开始 |
+| --- | --- |
+| 双向传文件 | 打开[网页版](https://xmz28.github.io/tetherpin-ios/)扫码配对，或用[便携版](#局域网传文件)离线传输 |
+| 投到电脑 | [AirPlay 投屏](#airplay-投屏)，首次使用需下载接收器 |
+| 地图选点 | [USB 定位](#usb-定位)，需要 Apple USB 驱动 |
 
 发布提供一个 Windows x64 单文件程序 **TetherPin.exe**，内置配件证书和匹配私钥，首次使用也无需下载认证材料。源码仓库不包含证书和私钥。
 
@@ -42,11 +39,16 @@ EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的
 
 **Windows 便携版**
 
-![TetherPin 便携版传文件示意图](docs/assets/tetherpin-portable-transfer.png)
-
-让手机和电脑接入同一个能互通的局域网。在 TetherPin 的「传文件」中启动网页传输，用手机扫码或输入程序显示的局域网地址。这个入口在只有局域网、没有外网时也能使用。手机可以上传文件，电脑可以拖入文件或文件夹，也可以用「添加共享」，手机端即可浏览和下载。上传文件保存在「更改接收目录」指定的位置。
+让手机和电脑接入同一个能互通的局域网。在 TetherPin 的「局域网收件箱」扫码自动配对，或先设置访问密码，再在其他设备的浏览器打开显示的网址并输入密码。选择「仅上传文件」可以免配对投递，也可在电脑端复制投递链接。已配对设备可以发送文字、照片和文件，并查看保存在电脑上的消息记录。电脑可添加文件或文件夹供浏览下载。收件目录可以更改，Windows 登录后自动开启可在页面勾选。网页入口使用局域网 HTTP，请在可信网络中使用。
 
 经常使用时，可点「开启 Windows 共享」。在 iPhone「文件」App 里选「连接服务器」，粘贴程序显示的服务器地址，选择「注册用户」，用程序显示的完整 Windows 用户名和账号密码登录，再打开「TetherPin」共享目录。登录使用 Windows 账号密码，PIN 无法用于 SMB 登录。
+
+<details>
+<summary>查看 Windows 便携版传文件界面</summary>
+
+![TetherPin](docs/assets/tetherpin-portable-transfer.png)
+
+</details>
 
 ### AirPlay 投屏
 
@@ -60,13 +62,37 @@ EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的
 4. 打开苹果地图，点「我的位置」，观察当前定位蓝点。必要时保持插线和程序发送，关闭定位服务约 10 秒后重新打开，再回地图请求位置。
 5. 使用结束点「停止」，拔下 USB，并在苹果地图重新请求真实位置，确认恢复。
 
-点击「本机位置」只会选取坐标并移动地图，确认后再点「开始模拟」。Windows 定位依赖系统服务和权限，IP 估算可能显示 VPN、代理或宽带出口所在地，可在地图上继续微调。
+地图会记住上次的中心、缩放和选点，侧栏可保存三个常用地点，也可调整海拔和 HDOP。点击「本机位置」只会选取坐标并移动地图，确认后再点「开始模拟」。Windows 定位依赖系统服务和权限，IP 估算可能显示 VPN、代理或宽带出口所在地，可在地图上继续微调。
 
-## 窗口与显示缩放
+<a id="功能"></a>
+
+<details>
+<summary>功能</summary>
+
+- 地图点击选点、拖动平移、平滑缩放，加载新瓦片时保留已浏览地图作缓冲。
+- 香港九龙、东京、新加坡、旧金山预设，以及手动输入十进制度经纬度。
+- 本机位置优先查询 Windows 定位服务，可利用 Wi-Fi 等系统定位来源，失败后查询出口 IP 的大致位置。
+- 开始和停止 USB 定位，显示连接、配件认证和坐标发送状态。
+- 提供官方 Apple 设备的安装入口。
+- 局域网双向传文件。两端可直接用浏览器扫码互传，也可通过 Windows 便携版开启本地网页共享或 SMB 共享。
+- 「投屏」支持把 iPhone 屏幕通过 AirPlay 镜像到 Windows。首次下载接收器，后续可从程序直接启动。
+- 「关于」提供检查更新、版本记录和作者入口。抖音与支付宝入口悬停可显示二维码。
+
+</details>
+
+<a id="窗口与显示缩放"></a>
+
+<details>
+<summary>窗口与显示缩放</summary>
 
 右侧操作面板使用紧凑布局，在 125% 等显示缩放或较小窗口下，超出的内容可通过面板滚动条或鼠标滚轮访问。鼠标位于地图上时，滚轮仍用于地图缩放。
 
+</details>
+
 ## 常见问题
+
+<details>
+<summary>连接、传输与显示问题</summary>
 
 **坐标已发送，但地图没移动**
 
@@ -88,6 +114,8 @@ EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的
 
 退出程序不等于真实定位已恢复。拔线后重新请求位置，必要时开关定位服务、重开地图，并等待重新定位。
 
+</details>
+
 ## 认证材料与本地数据
 
 发布的 TetherPin.exe 内置共享配件证书和匹配私钥，内置数据可被提取。源码仓库排除这些文件。源码运行时，本机缺少身份材料则按需下载固定版本 DiPlay APK，校验 SHA-256 后在电脑端提取认证材料，APK 不会安装到 iPhone。
@@ -96,7 +124,10 @@ EXE 自带 Python 运行环境。Windows 仍需 Apple 设备或 iTunes 提供的
 
 认证缓存和地图缓存保存在 `%LOCALAPPDATA%\iap2-location-bridge-windows`。本机位置仅在点击按钮时查询，IP 回退通过 HTTPS 访问 ipwho.is。二维码图片随程序打包，显示二维码无需联网。
 
-## 从源码运行
+<a id="从源码运行"></a>
+
+<details>
+<summary>从源码运行</summary>
 
 在 Windows x64 上安装 Python 3.12（含 Tcl/Tk）和 uv，然后执行：
 
@@ -112,7 +143,12 @@ uv run --no-sync ruff check src tests tools
 uv run --no-sync pytest -p no:xonsh -q
 ```
 
-## 打包 Windows 单文件版
+</details>
+
+<a id="打包-windows-单文件版"></a>
+
+<details>
+<summary>打包 Windows 单文件版</summary>
 
 ```powershell
 uv pip install --python .venv\Scripts\python.exe pyinstaller==6.16.0
@@ -134,6 +170,8 @@ Remove-Item Env:TETHERPIN_IDENTITY_DIR
 目录须包含 `certificate.p7b` 和 `identity.pk8`。构建会检查文件存在，再将其加入 EXE，缺少材料时会停止。产物统一为 `dist/TetherPin.exe`。这些材料与 EXE 都已在 Git 忽略规则中，公开源码只保留读取和打包逻辑。
 
 本地验证打包可在构建命令前设置 `$env:TETHERPIN_WITHOUT_IDENTITY = '1'`，构建后执行 `Remove-Item Env:TETHERPIN_WITHOUT_IDENTITY`。该包首次定位时仍走认证材料准备流程。
+
+</details>
 
 ## 关注与支持
 

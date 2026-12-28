@@ -1,6 +1,6 @@
 [project]
 name = "iap2-location-bridge-windows"
-version = "1.0.2"
+version = "1.1.0"
 description = "TetherPin Windows USB iPhone accessory location map picker"
 readme = "README.md"
 license = "GPL-3.0-only"

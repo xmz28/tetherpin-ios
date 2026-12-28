@@ -147,3 +147,96 @@ def test_switch_receive_folder_preserves_active_upload(tmp_path):
         assert (updated / "new.txt").read_bytes() == b"new!"
     finally:
         session.close()
+
+
+def test_inbox_history_requires_pairing_and_survives_restart(tmp_path):
+    database = tmp_path / "history.sqlite3"
+    folder = tmp_path / "received"
+    session = TransferSession(folder, "127.0.0.1", port=0, inbox_path=database)
+
+    def call(method, path, body=None, *, cookie=None, content_type=None, origin=None):
+        connection = HTTPConnection(*session.server.server_address, timeout=5)
+        headers = {"Origin": origin or session.url.rstrip("/")}
+        if cookie:
+            headers["Cookie"] = cookie
+        if content_type:
+            headers["Content-Type"] = content_type
+        try:
+            connection.request(method, path, body=body, headers=headers)
+            response = connection.getresponse()
+            return response.status, response.headers, response.read()
+        finally:
+            connection.close()
+
+    def pair(name):
+        from json import dumps
+
+        response = call(
+            "POST", "/room/join", dumps({"name": name, "invite": session.invite}),
+            content_type="application/json",
+        )
+        assert response[0] == 201
+        return response[1]["Set-Cookie"].split(";", 1)[0]
+
+    try:
+        assert call("GET", "/room/messages")[0] == 401
+        assert call("GET", "/")[0] == 200
+        assert call("GET", "/room.css")[0] == 200
+        first = pair("iPhone")
+        second = pair("Windows")
+        assert call("POST", "/room/messages", b'{"text":"hello"}', cookie=first,
+                    content_type="application/json", origin="https://example.com")[0] == 403
+        assert call("POST", "/room/messages", b'{"text":"hello"}', cookie=first,
+                    content_type="application/json")[0] == 201
+        assert call("POST", "/room/upload/photo.png", b"image data", cookie=first,
+                    content_type="application/octet-stream")[0] == 201
+        offered = tmp_path / "from-pc.txt"
+        offered.write_bytes(b"from-pc")
+        session.offer([offered])
+        assert loads(call("GET", "/room/shared/files", cookie=second)[2])[0]["name"] == offered.name
+        entries = loads(call("GET", "/room/messages", cookie=second)[2])
+        assert [entry["sender"] for entry in entries] == ["iPhone", "iPhone"]
+        assert [entry["text"] for entry in entries] == ["hello", None]
+        assert "attachment" not in entries[-1]
+        file_id = entries[-1]["id"]
+        assert call("GET", f"/room/file/{file_id}")[0] == 401
+    finally:
+        session.close()
+
+    session = TransferSession(folder, "127.0.0.1", port=0, inbox_path=database)
+    try:
+        assert loads(call("GET", "/room/device", cookie=second)[2])["name"] == "Windows"
+        assert call("GET", f"/room/file/{file_id}", cookie=second)[2] == b"image data"
+        assert call("GET", f"/room/preview/{file_id}", cookie=second)[1]["Content-Type"] == "image/png"
+        assert len(loads(call("GET", "/room/messages", cookie=second)[2])) == 2
+        session.reset_pairing()
+        assert call("GET", "/room/messages", cookie=second)[0] == 401
+        third = pair("Mac")
+        assert len(loads(call("GET", "/room/messages", cookie=third)[2])) == 2
+
+        assert loads(call("GET", "/room/access")[2]) == {"password": False}
+        session.set_password("local-demo")
+        assert loads(call("GET", "/room/access")[2]) == {"password": True}
+        assert session.inbox.verify_password("local-demo")
+        assert call("POST", "/room/join", b'{"name":"Tablet","password":"wrong"}',
+                    content_type="application/json")[0] == 403
+        joined = call("POST", "/room/join", b'{"name":"Tablet","password":"local-demo"}',
+                      content_type="application/json")
+        assert joined[0] == 201
+        password_cookie = joined[1]["Set-Cookie"].split(";", 1)[0]
+
+        dropped = call("POST", "/room/drop/guest.txt", b"guest data",
+                       content_type="application/octet-stream")
+        assert dropped[0] == 201 and "Set-Cookie" not in dropped[1]
+        assert loads(dropped[2]) == {"received": True}
+        assert call("GET", "/room/messages")[0] == 401
+        assert call("GET", "/room/shared/files")[0] == 401
+        assert call("POST", "/room/drop/another.txt", b"guest data",
+                    content_type="application/octet-stream", origin="https://example.com")[0] == 403
+        entry = loads(call("GET", "/room/messages", cookie=password_cookie)[2])[-1]
+        assert entry["filename"] == "guest.txt" and entry["device_id"] == 0
+        session.set_password("")
+        assert loads(call("GET", "/room/access")[2]) == {"password": False}
+        assert call("GET", "/room/messages", cookie=password_cookie)[0] == 200
+    finally:
+        session.close()

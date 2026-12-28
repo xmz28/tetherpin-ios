@@ -1,23 +1,20 @@
-# TetherPin
+![TetherPin](docs/images/banner.webp)
 
 [简体中文](README.md) · **English**
 
-TetherPin is a Windows tool for iPhone USB accessory location, local file transfer, and AirPlay mirroring. Pick a location on OpenStreetMap, choose a preset, or enter latitude and longitude. The default location is Kowloon, Hong Kong.
+[![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/xmz28/tetherpin-ios/releases/latest) [![Release](https://img.shields.io/github/v/release/xmz28/tetherpin-ios)](https://github.com/xmz28/tetherpin-ios/releases/latest)
 
-## Features
-
-- Click to select a map location, drag to pan, and zoom smoothly. Previously viewed tiles remain visible while new ones load.
-- Presets for Kowloon, Tokyo, Singapore and San Francisco, plus manual decimal latitude and longitude.
-- Find the computer's location using Windows location services first, with approximate public-IP geolocation as a fallback.
-- Start and stop USB location updates and view connection, accessory authentication and coordinate delivery status.
-- Links to install and open Apple's device software.
-- Two-way file transfer on a local network. Pair two browsers with a QR code, or use the portable Windows app for local web or SMB sharing.
-- Mirror the iPhone screen to Windows over AirPlay. Download the receiver on first use and launch it from TetherPin afterward.
-- An About tab with update checks, release history, and author links. Hover over Douyin or the Alipay support button to show its QR code.
+**Move files between Windows and iPhone, mirror the screen or set a location over USB.** For a quick transfer you can use the browser alone.
 
 ## Download and run
 
 Download [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe) from the [latest release](https://github.com/xmz28/tetherpin-ios/releases/latest) and run it on Windows x64.
+
+| Task | Start here |
+| --- | --- |
+| Send or receive files | Pair on the [web](https://xmz28.github.io/tetherpin-ios/) or use the [portable app](#local-file-transfer) offline |
+| Show iPhone on PC | [AirPlay mirroring](#airplay-mirroring) requires a receiver download on first use |
+| Pick a map location | [USB location](#usb-location) requires Apple USB drivers |
 
 The single-file executable includes Python, an accessory certificate and its matching private key. The source repository excludes these credentials. The executable is not Authenticode-signed.
 
@@ -29,6 +26,8 @@ Apple Devices or iTunes must provide the Windows USB driver and services. The **
 
 ### Local file transfer
 
+![Browser pairing](docs/assets/tetherpin-web-transfer.png)
+
 **Browser transfer without installation**
 
 1. Connect the computer and iPhone to the same local network and make sure they can reach each other. Open [TetherPin Web Transfer](https://xmz28.github.io/tetherpin-ios/) on the computer and scan the QR code with the iPhone camera. The code is valid for 10 minutes.
@@ -38,9 +37,16 @@ Both devices need access to the web page and its pairing service. Once paired, f
 
 **Portable Windows app**
 
-Connect the phone and PC to the same local network and make sure they can reach each other. Start web transfer in TetherPin's file transfer tab, then scan the QR code or enter the displayed local address on the phone. This mode works on a local network without internet access. Upload files from the phone, or drag files and folders into TetherPin or use the sharing menu so the phone can browse and download them. Choose where uploads go with the receive folder control.
+Connect the devices to the same reachable local network. Open the LAN inbox in TetherPin and scan the QR code to pair, or set a password and enter it at the displayed address. The upload-only link accepts files without pairing. Paired devices can exchange text, photos and files, with history stored on the host. Use the sharing menu to offer files and folders, and choose a receive directory. The host can start at Windows sign-in. The local web page uses HTTP, so use it on a trusted network.
 
 For regular access, enable Windows sharing in the same tab. In the iPhone Files app, choose **Connect to Server**, enter the displayed server address, and sign in as a registered user. Use the full Windows username shown in TetherPin and the Windows account password. A Windows PIN cannot be used for SMB. Open the **TetherPin** share.
+
+<details>
+<summary>Preview the Windows file transfer view</summary>
+
+![TetherPin](docs/assets/tetherpin-portable-transfer.png)
+
+</details>
 
 ### AirPlay mirroring
 
@@ -50,17 +56,41 @@ Connect the iPhone and PC to the same local network. Open the AirPlay tab, downl
 
 1. Connect an iPhone with a data-capable USB cable, unlock it, and trust the computer. Confirm Apple Devices can see the phone.
 2. On the iPhone, enable **Settings → Privacy & Security → Location Services → System Services → System Customization**. Allow Apple Maps to use precise location.
-3. Choose a preset, click the map, or enter coordinates, then click **Start simulation**.
+3. Choose a preset, click the map, or enter coordinates, then click **Start simulation**. The map restores the last view and selected point. Three favorites and optional altitude and HDOP settings are available.
 4. Open Apple Maps and tap **My Location** to check the blue dot. If needed, keep the cable and program running, turn Location Services off for about 10 seconds, then turn it back on and request the location again.
 5. Click **Stop**, unplug USB, and request the real location again in Apple Maps to confirm it has recovered.
 
 **My location** only selects coordinates and moves the map. Start simulation separately after checking them. Windows location depends on system services and permission; IP fallback may point to a VPN, proxy or broadband exit, so adjust the point on the map if needed.
 
-## Window and display scaling
+<a id="features"></a>
+
+<details>
+<summary>Features</summary>
+
+- Click to select a map location, drag to pan, and zoom smoothly. Previously viewed tiles remain visible while new ones load.
+- Presets for Kowloon, Tokyo, Singapore and San Francisco, plus manual decimal latitude and longitude.
+- Find the computer's location using Windows location services first, with approximate public-IP geolocation as a fallback.
+- Start and stop USB location updates and view connection, accessory authentication and coordinate delivery status.
+- Links to install and open Apple's device software.
+- Two-way file transfer on a local network. Pair two browsers with a QR code, or use the portable Windows app for local web or SMB sharing.
+- Mirror the iPhone screen to Windows over AirPlay. Download the receiver on first use and launch it from TetherPin afterward.
+- An About tab with update checks, release history, and author links. Hover over Douyin or the Alipay support button to show its QR code.
+
+</details>
+
+<a id="window-and-display-scaling"></a>
+
+<details>
+<summary>Window and display scaling</summary>
 
 The right panel scrolls when content exceeds the available height, such as at 125% display scaling or in a small window. The mouse wheel still zooms the map when the pointer is over it.
 
+</details>
+
 ## Troubleshooting
+
+<details>
+<summary>Connection, transfer and display issues</summary>
 
 **Coordinates sent, but the map did not move** — This means the iAP2 link acknowledged the location packet. Check the iPhone's blue dot, Maps permission and System Customization, then try the Location Services toggle above.
 
@@ -72,6 +102,8 @@ The right panel scrolls when content exceeds the available height, such as at 12
 
 **The old location remains after quitting** — Quitting does not confirm real location has returned. Unplug the cable and request location again; if necessary, toggle Location Services, reopen Maps and wait for a new fix.
 
+</details>
+
 ## Authentication and local data
 
 The released EXE embeds a shared accessory certificate and matching private key, which can be extracted from the binary. The source repository excludes them. When running from source without local credentials, the app can download a pinned DiPlay APK, verify its SHA-256 and extract the authentication material on the computer; the APK is not installed on the iPhone.
@@ -80,7 +112,10 @@ The shared identity comes from Carlinkit firmware referenced by DiPlay. These th
 
 Authentication and map caches are stored in `%LOCALAPPDATA%\iap2-location-bridge-windows`. Computer location is queried only when requested; IP fallback calls ipwho.is over HTTPS. QR images are bundled and require no network to display.
 
-## Run from source
+<a id="run-from-source"></a>
+
+<details>
+<summary>Run from source</summary>
 
 Install Python 3.12 with Tcl/Tk and uv on Windows x64:
 
@@ -96,7 +131,12 @@ uv run --no-sync ruff check src tests tools
 uv run --no-sync pytest -p no:xonsh -q
 ```
 
-## Build the Windows executable
+</details>
+
+<a id="build-the-windows-executable"></a>
+
+<details>
+<summary>Build the Windows executable</summary>
 
 ```powershell
 uv pip install --python .venv\Scripts\python.exe pyinstaller==6.16.0
@@ -116,6 +156,8 @@ The directory must contain `certificate.p7b` and `identity.pk8`. Packaging check
 For a local test build, set `$env:TETHERPIN_WITHOUT_IDENTITY = '1'` before packaging and clear it afterward with `Remove-Item Env:TETHERPIN_WITHOUT_IDENTITY`. This build prepares credentials on first use.
 
 Open the **About** tab next to **AirPlay** to check for updates or browse release history. The Windows portable app verifies the downloaded EXE using the `SHA256SUMS.txt` file in the same GitHub release, then closes, replaces the existing EXE, and restarts.
+
+</details>
 
 ## Follow and support
 

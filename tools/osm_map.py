@@ -99,9 +99,10 @@ class TileCache:
 
 
 class MapPicker(ttk.Frame):
-    def __init__(self, parent, on_pick):
+    def __init__(self, parent, on_pick, on_view_change):
         super().__init__(parent, style="Map.TFrame")
         self.on_pick = on_pick
+        self.on_view_change = on_view_change
         self.zoom = 12
         self.target_zoom = 12
         self.animation = None
@@ -118,7 +119,7 @@ class MapPicker(ttk.Frame):
         self.pool = ThreadPoolExecutor(max_workers=4, thread_name_prefix="osm")
         self.cache = None
 
-        self.canvas = tk.Canvas(self, background="#dfe8e5", highlightthickness=0, cursor="crosshair")
+        self.canvas = tk.Canvas(self, background="#e5ebf3", highlightthickness=0, cursor="crosshair")
         self.canvas.pack(fill="both", expand=True)
         controls = ttk.Frame(self, style="Map.TFrame")
         controls.place(x=14, y=14)
@@ -159,9 +160,20 @@ class MapPicker(ttk.Frame):
     def set_pin(self, lat, lon, *, recenter=False):
         self.pin = (lat, lon)
         if recenter:
-            self.center_lat, self.center_lon = lat, lon
-            self.failed.clear()
+            self.set_view(lat, lon, self.target_zoom)
+        else:
+            self.schedule_redraw()
+
+    def set_view(self, latitude, longitude, zoom):
+        if self.animation is not None:
+            self.after_cancel(self.animation)
+            self.animation = None
+        self.center_lat = max(-MAX_LATITUDE, min(MAX_LATITUDE, latitude))
+        self.center_lon = longitude
+        self.zoom = self.target_zoom = zoom
+        self.failed.clear()
         self.schedule_redraw()
+        self.on_view_change()
 
     def schedule_redraw(self, _event=None):
         if self.redraw_job is not None:
@@ -226,7 +238,7 @@ class MapPicker(ttk.Frame):
             x = (x - left - width / 2 + size / 2) % size - size / 2 + width / 2
             y -= top
             self.canvas.create_oval(x - 11, y - 11, x + 11, y + 11,
-                                    fill="#136a55", outline="white", width=3)
+                                    fill="#006bdc", outline="white", width=3)
             self.canvas.create_oval(x - 3, y - 3, x + 3, y + 3, fill="white", outline="")
 
     def load_tile(self, key):
@@ -279,6 +291,8 @@ class MapPicker(ttk.Frame):
                 self.after_cancel(self.redraw_job)
             self.redraw()
             self.animation = self.after(16, frame) if fraction < 1 else None
+            if self.animation is None:
+                self.on_view_change()
 
         frame()
 
@@ -301,6 +315,7 @@ class MapPicker(ttk.Frame):
             self.schedule_redraw()
 
     def release(self, event):
+        self.on_view_change()
         if self.drag and not self.drag[3] and self.pick_enabled:
             _, _, left, top = self.viewport()
             self.on_pick(*unproject(left + event.x, top + event.y, self.zoom))

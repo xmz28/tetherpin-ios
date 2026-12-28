@@ -35,6 +35,7 @@ version_info = VSVersionInfo(
 )
 
 datas = [('LICENSE', '.'), ('assets', 'assets'), ('THIRD_PARTY_NOTICES.md', '.'), ('pyproject.toml', '.')]
+datas.append(('tools/lan_ui', 'lan_ui'))
 datas += copy_metadata('pymobiledevice3')
 
 for distribution in distributions():

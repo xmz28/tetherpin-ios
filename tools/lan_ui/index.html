@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f2f4fa">
+  <title>TetherPin · 局域网收件箱</title>
+  <link rel="stylesheet" href="/room.css">
+  <script src="/room.js" defer></script>
+</head>
+<body>
+  <main class="app">
+    <aside class="sidebar">
+      <div class="brand"><span class="mark" aria-hidden="true"></span><span>TetherPin</span></div>
+      <div id="navigation" hidden>
+        <nav aria-label="收件箱导航">
+          <button class="nav-button" id="inbox-tab" type="button" aria-current="page"><span aria-hidden="true">▤</span>收件箱</button>
+          <button class="nav-button" id="files-tab" type="button"><span aria-hidden="true">▱</span>电脑共享</button>
+        </nav>
+        <div class="identity"><span id="device-avatar" class="avatar" aria-hidden="true"></span><div><strong id="device-name"></strong><small>这台设备</small></div></div>
+      </div>
+    </aside>
+    <section class="pane" id="pair-pane">
+      <div class="pair-card" id="pair-card">
+        <span class="mark large-mark" aria-hidden="true"></span>
+        <h1 id="pair-title">连接收件箱</h1>
+        <p id="pair-hint">正在连接主机…</p>
+        <form id="pair-form" hidden>
+          <label for="pair-name">设备名称</label>
+          <input id="pair-name" maxlength="24" autocomplete="off" required>
+          <label for="pair-password">收件箱密码</label>
+          <input id="pair-password" type="password" maxlength="128" autocomplete="current-password" required>
+          <button class="primary" type="submit">加入收件箱</button>
+        </form>
+        <p class="form-feedback" id="pair-feedback" role="status"></p>
+        <a class="entry-link" href="#upload">仅上传文件</a>
+      </div>
+      <div class="pair-card" id="drop-card" hidden>
+        <span class="mark large-mark" aria-hidden="true"></span>
+        <h1>文件投递</h1>
+        <p>选择文件发送到这台电脑。上传无需密码。</p>
+        <input type="file" id="drop-file" multiple hidden>
+        <button class="primary drop-button" id="send-drop" type="button">选择文件并上传</button>
+        <progress id="drop-progress" max="1" hidden></progress>
+        <p class="drop-status" id="drop-status" role="status" hidden></p>
+        <a class="entry-link" href="#">进入收件箱</a>
+      </div>
+    </section>
+    <section class="pane room" id="room-pane" aria-labelledby="room-title" hidden>
+      <header class="room-header">
+        <div><h1 id="room-title">局域网收件箱</h1><p id="room-description">已配对的设备都能查看这里的内容</p></div>
+        <span class="connection" id="connection" role="status">已连接</span>
+      </header>
+      <section class="timeline" id="timeline" aria-label="消息">
+        <button id="older" class="older" type="button" hidden>查看更早消息</button>
+        <div class="empty" id="empty">
+          <div class="empty-icon" aria-hidden="true">⇄</div>
+          <h2>发送第一条消息</h2>
+          <p>发一段文字、拍张照片，或把文件拖到这里。</p>
+        </div>
+        <ol class="messages" id="messages" aria-live="polite"></ol>
+      </section>
+      <section class="shared" id="shared" aria-label="电脑共享" hidden>
+        <div class="shared-toolbar"><button id="back" type="button" hidden>‹ 返回</button><div id="folder-name"></div><button id="refresh-files" type="button">刷新</button></div>
+        <p id="files-feedback" role="status"></p>
+        <ul class="file-list" id="file-list"></ul>
+      </section>
+      <footer class="composer" id="composer">
+        <div class="send-status" id="send-status" role="status" hidden></div>
+        <progress id="progress" max="1" hidden></progress>
+        <form id="message-form">
+          <textarea id="message" rows="1" maxlength="4000" placeholder="输入文字或粘贴链接…" aria-label="消息内容"></textarea>
+          <button class="primary send" type="submit" id="send-button">发送</button>
+        </form>
+        <div class="attachments">
+          <button type="button" id="attach-button"><span aria-hidden="true">＋</span> 文件</button>
+          <button type="button" id="photo-button"><span aria-hidden="true">▧</span> 相册</button>
+          <button type="button" id="camera-button"><span aria-hidden="true">◎</span> 拍照</button>
+        </div>
+        <input type="file" id="attachments" multiple hidden>
+        <input type="file" id="photos" accept="image/*" multiple hidden>
+        <input type="file" id="camera" accept="image/*" capture="environment" hidden>
+      </footer>
+    </section>
+  </main>
+</body>
+</html>
+
