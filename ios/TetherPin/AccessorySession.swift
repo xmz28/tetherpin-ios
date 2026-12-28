@@ -8,14 +8,39 @@ final class AccessorySession: @unchecked Sendable {
         case identified
         case authenticated
         case waitingForSubscription
-        case sent
-        case confirmedDelivery
+        case subscribed([UInt16])
+        case delivery(Int, Int, GPSFrame)
         case reconnecting(Int)
     }
 
     private let queue = DispatchQueue(label: "app.tetherpin.accessory", qos: .userInitiated)
     private let lock = NSLock()
     private var stopping = false
+
+    private var currentTarget = TargetLocation(latitude: 0, longitude: 0)
+    private var revision = 0
+    private var lockedOn = false
+
+    func update(_ target: TargetLocation) -> Int {
+        lock.lock()
+        defer { lock.unlock() }
+        revision += 1
+        currentTarget = target
+        lockedOn = false
+        return revision
+    }
+
+    func setConfirmed(_ confirmed: Bool) {
+        lock.lock()
+        lockedOn = confirmed
+        lock.unlock()
+    }
+
+    private func snapshot() -> (TargetLocation, Int, Bool) {
+        lock.lock()
+        defer { lock.unlock() }
+        return (currentTarget, revision, lockedOn)
+    }
 
     func stop() {
         lock.lock()
@@ -30,7 +55,6 @@ final class AccessorySession: @unchecked Sendable {
     }
 
     func start(
-        target: TargetLocation,
         signer: RLMFiSigner?,
         didAdvance: @escaping @Sendable (Stage) -> Void,
         didFinish: @escaping @Sendable (String?) -> Void
@@ -40,7 +64,7 @@ final class AccessorySession: @unchecked Sendable {
             while !self.isStopping {
                 let started = ProcessInfo.processInfo.systemUptime
                 do {
-                    try self.run(target: target, signer: signer, didAdvance: didAdvance)
+                    try self.run(signer: signer, didAdvance: didAdvance)
                     break
                 } catch {
                     if self.isStopping { break }
@@ -63,7 +87,6 @@ final class AccessorySession: @unchecked Sendable {
     }
 
     private func run(
-        target: TargetLocation,
         signer: RLMFiSigner?,
         didAdvance: (Stage) -> Void
     ) throws {
@@ -83,6 +106,8 @@ final class AccessorySession: @unchecked Sendable {
         var minimumInterval: [UInt16: TimeInterval] = [:]
         var acknowledgedReports = 0
         var waitingSince: TimeInterval?
+        var activeRevision = 0
+        var telemetry = GPSTelemetry()
 
         func nextReportTime(for kind: UInt16, at now: TimeInterval) -> TimeInterval {
             let interval = max(now < fastSendUntil ? 0.25 : 1, minimumInterval[kind, default: 0.25])
@@ -161,6 +186,9 @@ final class AccessorySession: @unchecked Sendable {
                         }
                     }
                     fastSendUntil = ProcessInfo.processInfo.systemUptime + 15
+                    if !lastReportAt.isEmpty {
+                        didAdvance(.subscribed(lastReportAt.keys.sorted()))
+                    }
                     traceLocation("subscription=\(lastReportAt.keys.sorted())")
                 case 0xFFFC:
                     traceLocation("subscription stopped")
@@ -183,9 +211,23 @@ final class AccessorySession: @unchecked Sendable {
                 continue
             }
             waitingSince = nil
+            let (target, version, confirmed) = snapshot()
+            if version != activeRevision {
+                activeRevision = version
+                acknowledgedReports = 0
+                fastSendUntil = reportTime + 15
+                telemetry = GPSTelemetry()
+            }
             let due = lastReportAt.keys.filter { nextReportTime(for: $0, at: reportTime) <= reportTime }.sorted()
             guard !due.isEmpty else { continue }
-            let nmea = try NMEAGenerator.locationSentences(for: target)
+            let frame = telemetry.frame(for: target, confirmed: confirmed)
+            var location = target
+            location.altitude = frame.altitude
+            let nmea = try NMEAGenerator.locationSentences(
+                for: location, hdop: frame.hdop, satellites: frame.satellites,
+                geoidSeparation: NMEAGenerator.estimatedGeoidSeparation(
+                    latitude: target.latitude, longitude: target.longitude)
+            )
             let sentences = due.compactMap { nmea[$0] }
             try link.send(NMEAGenerator.locationMessage(sentences: sentences))
             for kind in due {
@@ -193,11 +235,7 @@ final class AccessorySession: @unchecked Sendable {
             }
             acknowledgedReports += 1
             traceLocation("ack=\(acknowledgedReports)")
-            if acknowledgedReports == 1 {
-                didAdvance(.sent)
-            } else if acknowledgedReports == 2 {
-                didAdvance(.confirmedDelivery)
-            }
+            didAdvance(.delivery(version, acknowledgedReports, frame))
         }
     }
 }

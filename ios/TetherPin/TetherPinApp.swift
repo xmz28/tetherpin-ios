@@ -19,6 +19,8 @@ struct LocationView: View {
         .init(center: .init(latitude: 22.3193, longitude: 114.1694),
               latitudinalMeters: 8_000, longitudinalMeters: 8_000)
     )
+    @State private var showingLogs = false
+    @State private var showingRefresh = false
     @State private var importing = false
     @State private var recenterOnNextFix = false
 
@@ -37,10 +39,12 @@ struct LocationView: View {
                     MapScaleView()
                 }
                 .onTapGesture { point in
-                    guard !model.running, !model.stopping,
+                    guard !model.stopping, (!model.running || model.hasIdentity),
                           let coordinate = proxy.convert(point, from: .local),
                           CLLocationCoordinate2DIsValid(coordinate) else { return }
-                    target = CoordinateTransform.gcj02ToWGS84(lat: coordinate.latitude, lon: coordinate.longitude)
+                    let selected = CoordinateTransform.gcj02ToWGS84(lat: coordinate.latitude, lon: coordinate.longitude)
+                    target = selected
+                    if model.running { model.move(to: selected) }
                 }
                 .safeAreaInset(edge: .bottom, spacing: 0) {
                     controls
@@ -64,7 +68,10 @@ struct LocationView: View {
                         Label("手机位置", systemImage: "location")
                     }
                 }
-                ToolbarItem(placement: .topBarTrailing) {
+                ToolbarItemGroup(placement: .topBarTrailing) {
+                    Button { showingLogs = true } label: {
+                        Label("实测与日志", systemImage: "waveform.path.ecg")
+                    }
                     Button {
                         importing = true
                     } label: {
@@ -74,11 +81,16 @@ struct LocationView: View {
                 }
             }
         }
+        .sheet(isPresented: $showingLogs) { DiagnosticsView(model: model) }
+        .sheet(isPresented: $showingRefresh) { RefreshGuide(model: model) }
         .fileImporter(isPresented: $importing, allowedContentTypes: [.data], allowsMultipleSelection: true) {
             model.loadIdentity($0)
         }
         .onChange(of: scenePhase, initial: true) { _, phase in
-            traceLocation("scene=\(phase)")
+            if model.running {
+                if phase == .background { model.log("进入后台") }
+                if phase == .active { model.log("回到前台") }
+            }
         }
         .onReceive(model.$phoneLocation) { fix in
             guard recenterOnNextFix, let fix else { return }
@@ -100,6 +112,17 @@ struct LocationView: View {
                 target = coordinate
                 position = .region(.init(center: mapPoint(coordinate), latitudinalMeters: 2_000, longitudinalMeters: 2_000))
                 model.start(at: coordinate)
+                if arguments.contains("--test-move-and-restore") {
+                    let sessionID = model.sessionID
+                    try? await Task.sleep(for: .seconds(16))
+                    guard !Task.isCancelled, model.running, model.sessionID == sessionID else { return }
+                    let second = CLLocationCoordinate2D(latitude: latitude + 0.001, longitude: longitude)
+                    guard CLLocationCoordinate2DIsValid(second) else { model.stop(); return }
+                    target = second
+                    model.move(to: second)
+                    try? await Task.sleep(for: .seconds(12))
+                    if !Task.isCancelled && model.sessionID == sessionID { model.stop() }
+                }
             }
             #endif
         }
@@ -107,8 +130,11 @@ struct LocationView: View {
 
     private var controls: some View {
         VStack(alignment: .leading, spacing: 8) {
-            Text(model.status)
-                .font(.headline)
+            HStack {
+                Text(model.status).font(.headline)
+                Spacer()
+                Button("刷新定位") { showingRefresh = true }.font(.subheadline)
+            }
             if let target {
                 Text(String(format: "WGS-84  %.5f, %.5f", target.latitude, target.longitude))
                     .font(.subheadline.monospacedDigit())
@@ -135,17 +161,21 @@ struct LocationView: View {
                     .foregroundStyle(.secondary)
             }
             HStack {
-                Button(model.hasIdentity ? "开始定位" : "检测配件通道") {
-                    if let target {
-                        model.start(at: target)
-                    } else if !model.hasIdentity {
-                        model.start(at: .init(latitude: 0, longitude: 0), probe: true)
+                if model.running && model.hasIdentity {
+                    Text("轻点地图换点").font(.subheadline).foregroundStyle(.secondary)
+                } else {
+                    Button(model.hasIdentity ? "开始定位" : "检测配件通道") {
+                        if let target {
+                            model.start(at: target)
+                        } else if !model.hasIdentity {
+                            model.start(at: .init(latitude: 0, longitude: 0), probe: true)
+                        }
                     }
+                    .buttonStyle(.borderedProminent)
+                    .tint(.teal)
+                    .disabled(model.running || (model.hasIdentity && target == nil))
                 }
-                .buttonStyle(.borderedProminent)
-                .tint(.teal)
-                .disabled(model.running || (model.hasIdentity && target == nil))
-
+                Spacer()
                 Button("停止并恢复", role: .destructive) {
                     model.stop()
                 }

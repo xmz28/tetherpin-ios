@@ -62,11 +62,12 @@
             files = ();
             runOnlyForDeploymentPostprocessing = 0;
         };
-        A10000000000000000000010 = { isa = PBXResourcesBuildPhase; buildActionMask = 2147483647; files = (A10000000000000000000013, A10000000000000000000014); runOnlyForDeploymentPostprocessing = 0; };
-        A10000000000000000000011 = { isa = PBXFileReference; lastKnownFileType = file; path = TetherPin/certificate.p7b; sourceTree = "<group>"; };
-        A10000000000000000000012 = { isa = PBXFileReference; lastKnownFileType = file; path = TetherPin/identity.pk8; sourceTree = "<group>"; };
-        A10000000000000000000013 = { isa = PBXBuildFile; fileRef = A10000000000000000000011; };
-        A10000000000000000000014 = { isa = PBXBuildFile; fileRef = A10000000000000000000012; };
+        A10000000000000000000010 = {
+            isa = PBXResourcesBuildPhase;
+            buildActionMask = 2147483647;
+            files = ();
+            runOnlyForDeploymentPostprocessing = 0;
+        };
         A10000000000000000000009 = {
             isa = XCConfigurationList;
             buildConfigurations = (A1000000000000000000000B, A1000000000000000000000C);

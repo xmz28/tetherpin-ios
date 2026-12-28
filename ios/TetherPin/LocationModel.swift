@@ -13,6 +13,17 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
     @Published private(set) var lastError: String?
 
     @Published private(set) var targetDistance: CLLocationDistance?
+    @Published private(set) var events: [SessionEvent] = []
+    @Published private(set) var frame: GPSFrame?
+    @Published private(set) var acknowledgements = 0
+    @Published private(set) var confirmed = false
+    @Published private(set) var disabledAt: Date?
+    @Published var altitude = 10.0
+    private var backgroundActivity: CLBackgroundActivitySession?
+    private var monitor = FixMonitor()
+    private(set) var sessionID = UUID()
+    private var revision = 0
+    private var lastMeasurement: Date?
     private var sentAt: Date?
     private var hadDelivery = false
     private var freshnessTask: Task<Void, Never>?
@@ -40,6 +51,36 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
             } catch {
                 lastError = "内置身份加载失败：\(error.localizedDescription)"
             }
+        }
+    }
+
+    func log(_ message: String) {
+        events.append(SessionEvent(message: message))
+        if events.count > 250 { events.removeFirst(events.count - 250) }
+        traceLocation(message)
+    }
+
+    func clearEvents() { events.removeAll() }
+
+    func move(to coordinate: CLLocationCoordinate2D) {
+        guard running, !stopping, !isProbe, let session,
+              CLLocationCoordinate2DIsValid(coordinate) else { return }
+        target = CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        clearMeasurement()
+        revision = session.update(TargetLocation(latitude: coordinate.latitude,
+                                                 longitude: coordinate.longitude, altitude: altitude))
+        log("已切换目标，等待新坐标确认")
+        status = "正在切换目标"
+        endpointStatus = nil
+    }
+
+    func refresh() {
+        guard !stopping else { return }
+        log("重新请求系统定位")
+        if !running, restoreAfter != nil {
+            waitForRestoration()
+        } else {
+            requestPhoneLocation()
         }
     }
 
@@ -83,6 +124,7 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
         clearMeasurement()
         isProbe = probe || signer == nil
         target = isProbe ? nil : CLLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
+        sessionID = UUID()
         let session = AccessorySession()
         self.session = session
         running = true
@@ -91,8 +133,10 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
         if !isProbe {
             requestPhoneLocation()
         }
-        let location = TargetLocation(latitude: coordinate.latitude, longitude: coordinate.longitude)
-        session.start(target: location, signer: isProbe ? nil : signer) { [weak self] stage in
+        revision = session.update(TargetLocation(latitude: coordinate.latitude,
+                                                 longitude: coordinate.longitude, altitude: altitude))
+        log(isProbe ? "开始通道检测" : "开始定位")
+        session.start(signer: isProbe ? nil : signer) { [weak self] stage in
             DispatchQueue.main.async { self?.advanced(to: stage) }
         } didFinish: { [weak self] error in
             DispatchQueue.main.async { self?.finished(error: error) }
@@ -109,6 +153,15 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         traceLocation("location authorization=\(manager.authorizationStatus.rawValue) accuracy=\(manager.accuracyAuthorization.rawValue)")
+        if manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted {
+            if disabledAt == nil { disabledAt = Date() }
+            log("定位不可用，请检查系统总开关和 App 权限")
+            lastError = "定位不可用，请检查系统定位服务和 App 权限。"
+        } else if disabledAt != nil {
+            disabledAt = nil
+            lastError = nil
+            log("定位权限恢复")
+        }
         updateLocationSubscription()
     }
 
@@ -123,9 +176,10 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
            !source.isSimulatedBySoftware {
             self.restoreAfter = nil
             restoreTask?.cancel()
+            restoreTask = nil
             manager.stopUpdatingLocation()
             status = "已恢复手机定位"
-            traceLocation("phone location restored")
+            log(status)
             return
         }
     }
@@ -133,24 +187,38 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
     private func clearMeasurement() {
         freshnessTask?.cancel()
         freshnessTask = nil
+        confirmed = false
+        session?.setConfirmed(false)
+        monitor = FixMonitor()
+        lastMeasurement = nil
+        acknowledgements = 0
+        frame = nil
         sentAt = nil
         targetDistance = nil
     }
 
     private func measure(_ fix: CLLocation) {
         guard let target, let sentAt, fix.timestamp >= sentAt,
-              handshakeStage == .confirmedDelivery,
+              acknowledgements >= 2, fix.timestamp > (lastMeasurement ?? .distantPast),
               abs(fix.timestamp.timeIntervalSinceNow) < 10 else { return }
+        lastMeasurement = fix.timestamp
         let distance = fix.distance(from: target)
         let accessory = fix.sourceInformation?.isProducedByAccessory == true
         targetDistance = distance
-        if accessory && distance < 80 {
+        let previousStatus = status
+        let frozen = monitor.frozen(fix, accessory: accessory)
+        confirmed = accessory && !frozen && distance < 80
+        session?.setConfirmed(confirmed)
+        if frozen {
+            status = "疑似定位冻结，请刷新定位"
+        } else if confirmed {
             status = "外设定位已生效"
         } else if accessory {
             status = "外设位置偏离目标"
         } else {
             status = "等待系统采用外设定位"
         }
+        if previousStatus != status { log(status) }
         traceLocation("accessory=\(accessory) nearTarget=\(distance < 80)")
         if accessory {
             traceLocation(String(format: "distance=%.2f m", distance))
@@ -160,16 +228,21 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
             do {
                 try await Task.sleep(for: .seconds(max(0, 10 + fix.timestamp.timeIntervalSinceNow)))
             } catch { return }
-            self?.targetDistance = nil
-            self?.status = "定位回报已过期，等待更新"
+            guard let self else { return }
+            self.targetDistance = nil
+            self.confirmed = false
+            self.session?.setConfirmed(false)
+            self.status = "定位回报已过期，等待更新"
+            self.log(self.status)
+            self.updateLocationSubscription()
         }
     }
 
     private func advanced(to stage: AccessorySession.Stage) {
-        if stage == .sent { hadDelivery = true }
+        if case .delivery = stage { hadDelivery = true }
         guard !stopping else { return }
         handshakeStage = stage
-        traceLocation("stage=\(stage)")
+
         switch stage {
         case .endpoint: endpointStatus = "本机 iAP2 端点已创建"
         case .link: endpointStatus = "iAP2 链路已握手"
@@ -184,18 +257,34 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
             clearMeasurement()
             status = "正在重连配件（\(attempt)/3）"
             endpointStatus = nil
-        case .sent:
+        case .subscribed(let kinds):
             clearMeasurement()
-            sentAt = Date()
-            endpointStatus = "坐标已发送并获链路确认"
-            status = "坐标已发送，等待 iOS 采用"
-        case .confirmedDelivery:
-            if let phoneLocation { measure(phoneLocation) }
-            freshnessTask = freshnessTask ?? Task { [weak self] in
-                do { try await Task.sleep(for: .seconds(10)) } catch { return }
-                self?.status = "尚未收到新位置，请检查定位权限"
+            endpointStatus = "收到定位订阅 " + kinds.map { $0 == 1 ? "GGA" : "RMC" }.joined(separator: " / ")
+        case .delivery(let version, let count, let sample):
+            guard version == revision else { return }
+            frame = sample
+            acknowledgements = count
+            endpointStatus = "链路确认 · ACK \(count)"
+            if count == 1 {
+                sentAt = Date()
+                status = "坐标已发送，等待 iOS 采用"
+            } else if count == 2 {
+                if let phoneLocation { measure(phoneLocation) }
+                if freshnessTask == nil {
+                    freshnessTask = Task { [weak self] in
+                        do { try await Task.sleep(for: .seconds(10)) } catch { return }
+                        guard let self else { return }
+                        self.status = "尚未收到新位置，请检查定位权限"
+                        self.log(self.status)
+                    }
+                }
             }
+            if count == 1 || count.isMultiple(of: 10) {
+                log("ACK \(count) · 模拟\(sample.summary)")
+            }
+            return
         }
+        log(endpointStatus ?? status)
         if isProbe, let endpointStatus {
             writeProbe(endpointStatus)
         }
@@ -206,7 +295,10 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
         session = nil
         running = false
         stopping = false
+        backgroundActivity?.invalidate()
+        backgroundActivity = nil
         manager.allowsBackgroundLocationUpdates = false
+        log(error ?? "配件会话结束")
         if isProbe {
             status = handshakeStage == .link ? "本机配件通道检测通过" : "配件通道检测结束"
             lastError = handshakeStage == .link ? nil : error
@@ -224,6 +316,11 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
             return
         }
 
+        waitForRestoration()
+    }
+
+    private func waitForRestoration() {
+        restoreTask?.cancel()
         manager.stopUpdatingLocation()
         phoneLocation = nil
         restoreAfter = .now
@@ -237,8 +334,8 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
             guard let self, self.restoreAfter != nil else { return }
             self.manager.stopUpdatingLocation()
             self.restoreTask = nil
-            self.status = "尚未确认恢复，请点左上角重新定位。"
-            traceLocation("phone location restore timeout")
+            self.status = "尚未确认恢复，请点刷新定位重试。"
+            self.log(self.status)
         }
         updateLocationSubscription()
     }
@@ -247,6 +344,9 @@ final class LocationModel: NSObject, ObservableObject, @preconcurrency CLLocatio
         guard manager.authorizationStatus == .authorizedWhenInUse
                 || manager.authorizationStatus == .authorizedAlways else { return }
         if (running && !isProbe) || (restoreAfter != nil && restoreTask != nil) {
+            if running && !isProbe && backgroundActivity == nil {
+                backgroundActivity = CLBackgroundActivitySession()
+            }
             manager.allowsBackgroundLocationUpdates = running && !isProbe
             manager.startUpdatingLocation()
         } else {
