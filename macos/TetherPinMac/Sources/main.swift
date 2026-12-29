@@ -3,6 +3,7 @@ import SwiftUI
 
 @MainActor
 final class AppDelegate: NSObject, NSApplicationDelegate {
+    let usb = USBSession()
     let inbox = InboxController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
@@ -14,6 +15,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
+        usb.stop()
         inbox.stop()
     }
 }
@@ -25,10 +27,12 @@ struct TetherPinMacApp: App {
     var body: some Scene {
         Window("TetherPin Mac", id: "main") {
             TabView {
-                LocationView()
+                LocationView(usb: delegate.usb)
                     .tabItem { Label("地图选点", systemImage: "map") }
                 InboxView(controller: delegate.inbox)
                     .tabItem { Label("局域网收件箱", systemImage: "tray") }
+                SharingView().tabItem { Label("共享与投屏", systemImage: "airplayvideo") }
+                AboutView().tabItem { Label("关于", systemImage: "info.circle") }
             }
             .padding(12)
             .frame(minWidth: 760, minHeight: 560)

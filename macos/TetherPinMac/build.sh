@@ -14,13 +14,25 @@ archive="$stage/TetherPin Mac-$architecture.zip"
 
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp "$here/Info.plist" "$app/Contents/Info.plist"
+icon="$root/ios/TetherPin/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
+mkdir "$stage/AppIcon.iconset"
+for size in 16 32 128 256 512; do
+    for scale in 1 2; do
+        suffix=""
+        if [[ $scale == 2 ]]; then suffix="@2x"; fi
+        pixels=$((size * scale))
+        sips -z "$pixels" "$pixels" "$icon" --out "$stage/AppIcon.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
+    done
+done
+iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
+cp "$root/ios/LICENSE" "$app/Contents/Resources/Reloc-AGPL.txt"
 xcrun swiftc -O -parse-as-library -swift-version 5 \
     -target "$architecture-apple-macos14.0" \
-    "$here"/Sources/*.swift -o "$app/Contents/MacOS/TetherPinMac"
+    "$root/ios/Vendor/Reloc/CoordinateTransform.swift" "$here"/Sources/*.swift -o "$app/Contents/MacOS/TetherPinMac"
 
 "$python" -m PyInstaller --noconfirm --clean --onedir \
     --target-architecture "$architecture" --name tetherpin-inbox \
-    --paths "$root/tools" --add-data "$root/tools/lan_ui:lan_ui" \
+    --paths "$root/src" --copy-metadata pymobiledevice3 --paths "$root/tools" --add-data "$root/tools/lan_ui:lan_ui" \
     --distpath "$stage/dist" --workpath "$stage/python-build" --specpath "$stage" \
     "$here/inbox_bridge.py"
 mv "$stage/dist/tetherpin-inbox" "$app/Contents/Resources/Inbox"

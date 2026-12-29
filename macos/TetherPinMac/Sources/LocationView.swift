@@ -12,6 +12,10 @@ private struct Point: Codable, Equatable {
         CLLocationCoordinate2D(latitude: latitude, longitude: longitude)
     }
 
+    var display: CLLocationCoordinate2D {
+        CoordinateTransform.wgs84ToGCJ02(lat: latitude, lon: longitude)
+    }
+
     var isValid: Bool { CLLocationCoordinate2DIsValid(coordinate) }
     var text: String { "\(decimal(latitude)), \(decimal(longitude))" }
 
@@ -117,6 +121,12 @@ private final class MacLocation: NSObject, ObservableObject, @preconcurrency CLL
 }
 
 struct LocationView: View {
+    @ObservedObject var usb: USBSession
+    @State private var logs = false
+    private let wuxi = Point(latitude: 31.5834765, longitude: 120.4660492)
+    private var target: [Double] {
+        [settings.point.latitude, settings.point.longitude, settings.altitude ?? 10, settings.hdop ?? 0.9]
+    }
     @State private var settings = LocationSettings.load()
     @State private var camera: MapCameraPosition = .automatic
     @State private var latitude = ""
@@ -135,7 +145,7 @@ struct LocationView: View {
         HStack(spacing: 0) {
             MapReader { proxy in
                 Map(position: $camera, interactionModes: [.pan, .zoom]) {
-                    Marker("当前选点", coordinate: settings.point.coordinate)
+                    Marker("当前选点", coordinate: settings.point.display)
                         .tint(.red)
                 }
                 .mapControls {
@@ -149,7 +159,8 @@ struct LocationView: View {
                 }
                 .onTapGesture { position in
                     guard let coordinate = proxy.convert(position, from: .local) else { return }
-                    select(Point(latitude: coordinate.latitude, longitude: coordinate.longitude))
+                    let wgs = CoordinateTransform.gcj02ToWGS84(lat: coordinate.latitude, lon: coordinate.longitude)
+                    select(Point(latitude: wgs.latitude, longitude: wgs.longitude))
                 }
             }
             .frame(minWidth: 415)
@@ -165,6 +176,10 @@ struct LocationView: View {
             select(settings.point, recenter: savedCamera == nil)
             if let savedCamera { camera = .region(savedCamera.region) }
             showParameters()
+            if CommandLine.arguments.contains("--test-wuxi") {
+                select(wuxi, recenter: true)
+                usb.start(target)
+            }
         }
         .onReceive(locator.$outcome) { point in
             if let point { select(point, recenter: true) }
@@ -185,7 +200,36 @@ struct LocationView: View {
                     .textSelection(.enabled)
                     .accessibilityIdentifier("selected-coordinate")
 
-                Menu("城市预设") {
+                Text("WGS-84 · 中国大陆地图自动纠偏").foregroundStyle(.secondary)
+                GroupBox("iPhone · USB") {
+                    VStack(alignment: .leading, spacing: 8) {
+                        Text(usb.status).fixedSize(horizontal: false, vertical: true)
+                        HStack {
+                            Button(usb.active ? "停止并恢复" : "开始定位") {
+                                if usb.active { usb.stop() }
+                                else if applyFields() { usb.start(target) }
+                            }.disabled(usb.stopping).buttonStyle(.borderedProminent)
+                            Button("诊断日志") { logs = true }
+                        }
+                        Text("链路确认仅表示已送达，请在 iPhone 地图核对。定位中选点会立即更新目标。")
+                            .font(.caption).foregroundStyle(.secondary)
+                    }.padding(5)
+                }
+                .sheet(isPresented: $logs) {
+                    VStack {
+                        ScrollView {
+                            Text(usb.history.joined(separator: "\n"))
+                                .font(.system(.body, design: .monospaced)).textSelection(.enabled)
+                                .frame(maxWidth: .infinity, alignment: .leading)
+                        }
+                        HStack {
+                            Button("复制日志") { copyText(usb.history.joined(separator: "\n")) }
+                            Button("完成") { logs = false }.keyboardShortcut(.defaultAction)
+                        }
+                    }.padding().frame(width: 550, height: 380)
+                }
+                Menu("地点预设") {
+                    Button("无锡学院") { select(wuxi, recenter: true) }
                     ForEach(cities, id: \.name) { place in
                         Button(place.name) { select(place.point, recenter: true) }
                     }
@@ -284,12 +328,13 @@ struct LocationView: View {
     private func select(_ point: Point, recenter: Bool = false) {
         guard point.isValid else { return }
         settings.point = point
+        usb.update(target)
         latitude = decimal(point.latitude)
         longitude = decimal(point.longitude)
         status = ""
         if recenter {
             camera = .region(MKCoordinateRegion(
-                center: point.coordinate,
+                center: point.display,
                 latitudinalMeters: 4500,
                 longitudinalMeters: 4500
             ))
