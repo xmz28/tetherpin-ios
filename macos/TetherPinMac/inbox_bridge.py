@@ -79,7 +79,7 @@ def main():
 
 
 if __name__ == "__main__":
-    if sys.argv[1:] == ["--usb"]:
+    if sys.argv[1:2] in (["--usb"], ["--devices"], ["--identity"], ["--import"]):
         from usb_bridge import main as usb_main
         sys.exit(usb_main())
     sys.exit(main())

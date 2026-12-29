@@ -4,7 +4,13 @@
 
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/xmz28/tetherpin-ios/releases/latest) [![Release](https://img.shields.io/github/v/release/xmz28/tetherpin-ios)](https://github.com/xmz28/tetherpin-ios/releases/latest)
 
-**在 Windows 和 iPhone 之间传文件、镜像屏幕，或通过 USB 设置位置。** 只想临时传文件，可以直接用网页版。
+**用 Windows 或 Mac 与 iPhone 互传文件、镜像屏幕，或通过 USB 设置位置。** 只想临时传文件，可以直接用网页版。
+
+## macOS
+
+在 [发布列表](https://github.com/xmz28/tetherpin-ios/releases) 中查找 `macos-v` 版本。macOS 14 及以上，在「关于本机」查看芯片，Apple 芯片选 `arm64`，Intel 选 `x86_64`。解压后把 TetherPin Mac 拖入「应用程序」。临时签名包未公证，系统可能阻止打开。请先核实来源及校验值，或按 [Mac 构建说明](macos/README.md) 自行构建。
+
+用数据线接入一台已信任这台 Mac 的 iPhone。搜索地点或点击地图，选择「开始定位」，在苹果地图核对蓝点。结束后停止、拔线并重新定位。Mac 便携包内含可提取的共享配件证书和私钥，源码不含身份文件。局域网收件箱、SMB 共享及 AirPlay 接收器入口可独立使用。
 
 ## iPhone 本机定位
 

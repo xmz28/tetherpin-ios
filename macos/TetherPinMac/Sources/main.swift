@@ -7,6 +7,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     let inbox = InboxController()
 
     func applicationDidFinishLaunching(_ notification: Notification) {
+        usb.monitor()
         inbox.startIfRegistered()
     }
 
@@ -15,7 +16,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
     }
 
     func applicationWillTerminate(_ notification: Notification) {
-        usb.stop()
+        usb.shutdown()
         inbox.stop()
     }
 }

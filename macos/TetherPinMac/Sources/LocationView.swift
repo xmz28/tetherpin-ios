@@ -123,7 +123,10 @@ private final class MacLocation: NSObject, ObservableObject, @preconcurrency CLL
 struct LocationView: View {
     @ObservedObject var usb: USBSession
     @State private var logs = false
-    private let wuxi = Point(latitude: 31.5834765, longitude: 120.4660492)
+    @State private var searchText = ""
+    @State private var matches: [MKMapItem] = []
+    @State private var search: MKLocalSearch?
+    @State private var searchHint = ""
     private var target: [Double] {
         [settings.point.latitude, settings.point.longitude, settings.altitude ?? 10, settings.hdop ?? 0.9]
     }
@@ -176,10 +179,6 @@ struct LocationView: View {
             select(settings.point, recenter: savedCamera == nil)
             if let savedCamera { camera = .region(savedCamera.region) }
             showParameters()
-            if CommandLine.arguments.contains("--test-wuxi") {
-                select(wuxi, recenter: true)
-                usb.start(target)
-            }
         }
         .onReceive(locator.$outcome) { point in
             if let point { select(point, recenter: true) }
@@ -191,10 +190,61 @@ struct LocationView: View {
         }
     }
 
+    private var searchBox: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            HStack {
+                TextField("搜索地点或地址", text: $searchText).onSubmit { findPlaces() }
+                Button("搜索") { findPlaces() }
+            }
+            if !searchHint.isEmpty { Text(searchHint).foregroundStyle(.secondary) }
+            ForEach(matches.indices, id: \.self) { index in
+                let item = matches[index]
+                Button {
+                    let c = item.placemark.coordinate
+                    let convert = CoordinateTransform.shouldApplyGCJ02(lat: c.latitude, lon: c.longitude,
+                                                                         isoCountryCode: item.placemark.isoCountryCode)
+                    let wgs = convert ? CoordinateTransform.gcj02ToWGS84(lat: c.latitude, lon: c.longitude) : c
+                    select(Point(latitude: wgs.latitude, longitude: wgs.longitude), recenter: true)
+                    matches = []
+                    searchText = item.name ?? ""
+                } label: {
+                    VStack(alignment: .leading) {
+                        Text(item.name ?? "选取地点").bold()
+                        Text(item.placemark.title ?? "").font(.caption).foregroundStyle(.secondary).lineLimit(2)
+                    }
+                }.buttonStyle(.plain)
+            }
+        }.onChange(of: searchText) { _, _ in
+            search?.cancel()
+            search = nil
+            matches = []
+            searchHint = ""
+        }
+    }
+
+    private func findPlaces() {
+        let query = searchText.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !query.isEmpty else { return }
+        search?.cancel()
+        let request = MKLocalSearch.Request()
+        request.naturalLanguageQuery = query
+        if let region = settings.camera?.region { request.region = region }
+        let current = MKLocalSearch(request: request)
+        search = current
+        matches = []
+        searchHint = "正在搜索…"
+        Task { @MainActor in
+            let response = try? await current.start()
+            guard current === search else { return }
+            matches = Array((response?.mapItems ?? []).prefix(5))
+            searchHint = matches.isEmpty ? "暂无结果，请检查网络或更换关键词。" : ""
+        }
+    }
+
     private var controls: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: 17) {
-                Text("地图选点").font(.title2.bold())
+                searchBox
                 Text(settings.point.text)
                     .font(.system(.title3, design: .monospaced))
                     .textSelection(.enabled)
@@ -203,12 +253,28 @@ struct LocationView: View {
                 Text("WGS-84 · 中国大陆地图自动纠偏").foregroundStyle(.secondary)
                 GroupBox("iPhone · USB") {
                     VStack(alignment: .leading, spacing: 8) {
+                        Text(usb.device).font(.headline)
+                        HStack {
+                            Text("身份 · " + usb.identity).font(.caption)
+                            Spacer()
+                            Button("导入…") { usb.chooseIdentity() }.disabled(usb.active || usb.importing)
+                        }
+                        if let start = usb.started {
+                            HStack {
+                                Text(start, style: .timer)
+                                Spacer()
+                                Text("ACK \(usb.count) · 重连 \(usb.retries)")
+                            }.monospacedDigit()
+                            if let ack = usb.lastACK {
+                                Text("最近确认 \(ack.formatted(date: .omitted, time: .standard))").font(.caption)
+                            }
+                        }
                         Text(usb.status).fixedSize(horizontal: false, vertical: true)
                         HStack {
                             Button(usb.active ? "停止并恢复" : "开始定位") {
                                 if usb.active { usb.stop() }
                                 else if applyFields() { usb.start(target) }
-                            }.disabled(usb.stopping).buttonStyle(.borderedProminent)
+                            }.disabled(usb.stopping || usb.importing).buttonStyle(.borderedProminent)
                             Button("诊断日志") { logs = true }
                         }
                         Text("链路确认仅表示已送达，请在 iPhone 地图核对。定位中选点会立即更新目标。")
@@ -218,6 +284,8 @@ struct LocationView: View {
                 .sheet(isPresented: $logs) {
                     VStack {
                         ScrollView {
+                            Text("停止后拔线，在苹果地图点「我的位置」。若仍未恢复，检查定位服务并重新打开地图。")
+                                .foregroundStyle(.secondary).padding(.bottom)
                             Text(usb.history.joined(separator: "\n"))
                                 .font(.system(.body, design: .monospaced)).textSelection(.enabled)
                                 .frame(maxWidth: .infinity, alignment: .leading)
@@ -229,7 +297,6 @@ struct LocationView: View {
                     }.padding().frame(width: 550, height: 380)
                 }
                 Menu("地点预设") {
-                    Button("无锡学院") { select(wuxi, recenter: true) }
                     ForEach(cities, id: \.name) { place in
                         Button(place.name) { select(place.point, recenter: true) }
                     }

@@ -26,7 +26,9 @@ async def run(args, *, provider=None, report=emit):
     try:
         local_address = None
         if args.transport == "usb":
-            phone = await create_using_usbmux(connection_type="USB", autopair=False)
+            phone = await create_using_usbmux(
+                connection_type="USB", autopair=False, serial=getattr(args, "usb_serial", None)
+            )
             report(event="device_connected", transport="usb")
             stream = await phone.start_lockdown_service("com.apple.carkit.service")
         else:
@@ -108,7 +110,7 @@ async def run(args, *, provider=None, report=emit):
                     await link.send(location_message([sentences[i] for i in due]))
                     last_sent.update({i: now for i in due})
                     sent_count += 1
-                    if sent_count == 1 or sent_count % 10 == 0:
+                    if sent_count == 1 or sent_count % getattr(args, "report_every", 10) == 0:
                         report(event="location_link_acknowledged", count=sent_count)
         report(
             event="finished",

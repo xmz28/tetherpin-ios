@@ -4,7 +4,13 @@
 
 [![Windows x64](https://img.shields.io/badge/Windows-x64-0078D4)](https://github.com/xmz28/tetherpin-ios/releases/latest) [![Release](https://img.shields.io/github/v/release/xmz28/tetherpin-ios)](https://github.com/xmz28/tetherpin-ios/releases/latest)
 
-**Move files between Windows and iPhone, mirror the screen or set a location over USB.** For a quick transfer you can use the browser alone.
+**Transfer files between your iPhone and a Windows PC or Mac, mirror the screen or set a location over USB.** For a quick transfer you can use the browser alone.
+
+## macOS
+
+Look for a `macos-v` tag in [Releases](https://github.com/xmz28/tetherpin-ios/releases). On macOS 14 or later, choose `arm64` for Apple silicon or `x86_64` for Intel in About This Mac. Unzip and drag TetherPin Mac into Applications. macOS may block ad hoc builds without notarization. Verify the source and checksum or [build locally](macos/README.md).
+
+Connect one unlocked iPhone over USB and trust the Mac. Search for a place or click the map, start positioning and verify the blue dot in Apple Maps. Stop, unplug and request a fresh fix afterward. Mac distribution builds contain an extractable shared accessory certificate and private key. Source archives omit both. The LAN inbox, SMB controls and AirPlay receiver shortcuts work independently of USB positioning.
 
 ## On-device location testing for iPhone
 

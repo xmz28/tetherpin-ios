@@ -48,6 +48,10 @@ async def test_retarget_and_close_on_eof(bridge, monkeypatch):
         if event == "target_changed":
             changed.set()
 
+    async def devices():
+        return [SimpleNamespace(serial="fixture")]
+
+    monkeypatch.setattr(bridge, "usb_devices", devices)
     monkeypatch.setattr(bridge, "LocalAuthentication", object)
     monkeypatch.setattr(bridge, "run", fake_run)
     monkeypatch.setattr(bridge, "report", on_report)
@@ -64,3 +68,70 @@ async def test_retarget_and_close_on_eof(bridge, monkeypatch):
             await task
     assert closed.is_set()
     assert targets == [31, 32]
+
+
+async def test_retry_pins_original_phone(bridge, monkeypatch):
+    calls, events = [], []
+
+    async def devices():
+        return [SimpleNamespace(serial="original")]
+
+    async def run(args, provider, report):
+        calls.append(args.usb_serial)
+        report("authentication_succeeded")
+        if len(calls) == 1:
+            raise EOFError()
+        report("location_requested", sentences=[1, 2])
+
+    async def immediate(_):
+        pass
+
+    monkeypatch.setattr(bridge, "usb_devices", devices)
+    monkeypatch.setattr(bridge, "run", run)
+    monkeypatch.setattr(bridge, "report", lambda event, **kw: events.append(event))
+    monkeypatch.setattr(bridge.asyncio, "sleep", immediate)
+    await bridge.supervise(SimpleNamespace(), object())
+    assert calls == ["original", "original"]
+    assert events.count("retry") == 1
+
+
+async def test_subscription_timeout_limit(bridge, monkeypatch):
+    events = []
+    timeout = asyncio.timeout
+    sleep = asyncio.sleep
+
+    async def devices():
+        return [SimpleNamespace(serial="original")]
+
+    async def stalled(args, provider, report):
+        report("authentication_succeeded")
+        await asyncio.Future()
+
+    def fast_timeout(_):
+        deadline = timeout(None)
+        schedule = deadline.reschedule
+        deadline.reschedule = lambda _: schedule(asyncio.get_running_loop().time() + 0.01)
+        return deadline
+
+    monkeypatch.setattr(bridge, "usb_devices", devices)
+    monkeypatch.setattr(bridge, "run", stalled)
+    monkeypatch.setattr(bridge, "report", lambda event, **kw: events.append(event))
+    monkeypatch.setattr(bridge.asyncio, "timeout", fast_timeout)
+    monkeypatch.setattr(bridge.asyncio, "sleep", lambda _: sleep(0))
+    with pytest.raises(ConnectionError, match="retry_limit"):
+        await bridge.supervise(SimpleNamespace(), object())
+    assert events.count("subscription_timeout") == 4
+    assert events.count("retry") == 3
+
+
+def test_bad_import_preserves_existing_identity(bridge, tmp_path, monkeypatch):
+    monkeypatch.setattr(bridge, "SUPPORT", tmp_path)
+    old = tmp_path / "Imported"
+    old.mkdir()
+    cert, key = tmp_path / "bad.p7b", tmp_path / "bad.pk8"
+    cert.write_bytes(b"invalid")
+    key.write_bytes(b"invalid")
+    with pytest.raises(bridge.ProviderError):
+        bridge.import_identity(cert, key)
+    assert bridge.identity_directory()[0] == old
+    assert list(old.iterdir()) == []

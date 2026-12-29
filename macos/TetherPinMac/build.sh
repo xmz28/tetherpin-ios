@@ -3,17 +3,26 @@ set -euo pipefail
 
 here="$(cd "$(dirname "$0")" && pwd)"
 root="$(cd "$here/../.." && pwd)"
-architecture="${ARCH:-$(uname -m)}"
 python="${PYTHON:-python3}"
 build="$here/build"
 mkdir -p "$build"
 stage="$(mktemp -d "$build/.stage.XXXXXXXX")"
 trap 'rm -rf "$stage"' EXIT
-app="$stage/TetherPin Mac.app"
-archive="$stage/TetherPin Mac-$architecture.zip"
-
-mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
-cp "$here/Info.plist" "$app/Contents/Info.plist"
+export TP_ARCHS="${ARCH:-$(uname -m)}"
+IFS=, read -ra targets <<< "$TP_ARCHS"
+if [[ -n "${NOTARY_PROFILE:-}" && -z "${DEVELOPER_ID:-}" ]]; then
+    echo "Developer ID required for notarization" >&2
+    exit 1
+fi
+if [[ -n "${IDENTITY_DIR:-}" ]]; then
+    PYTHONPATH="$root/tools" "$python" - "$IDENTITY_DIR" <<'PYTHON'
+from local_mfi_v3_helper import validate_identity
+from pathlib import Path
+import sys
+folder = Path(sys.argv[1])
+validate_identity((folder / "certificate.p7b").read_bytes(), (folder / "identity.pk8").read_bytes())
+PYTHON
+fi
 icon="$root/ios/TetherPin/Assets.xcassets/AppIcon.appiconset/AppIcon.png"
 mkdir "$stage/AppIcon.iconset"
 for size in 16 32 128 256 512; do
@@ -24,33 +33,16 @@ for size in 16 32 128 256 512; do
         sips -z "$pixels" "$pixels" "$icon" --out "$stage/AppIcon.iconset/icon_${size}x${size}${suffix}.png" >/dev/null
     done
 done
-iconutil -c icns "$stage/AppIcon.iconset" -o "$app/Contents/Resources/AppIcon.icns"
-cp "$root/ios/LICENSE" "$app/Contents/Resources/Reloc-AGPL.txt"
-xcrun swiftc -O -parse-as-library -swift-version 5 \
-    -target "$architecture-apple-macos14.0" \
-    "$root/ios/Vendor/Reloc/CoordinateTransform.swift" "$here"/Sources/*.swift -o "$app/Contents/MacOS/TetherPinMac"
+iconutil -c icns "$stage/AppIcon.iconset" -o "$stage/AppIcon.icns"
 
-"$python" -m PyInstaller --noconfirm --clean --onedir \
-    --target-architecture "$architecture" --name tetherpin-inbox \
-    --paths "$root/src" --copy-metadata pymobiledevice3 --paths "$root/tools" --add-data "$root/tools/lan_ui:lan_ui" \
-    --distpath "$stage/dist" --workpath "$stage/python-build" --specpath "$stage" \
-    "$here/inbox_bridge.py"
-mv "$stage/dist/tetherpin-inbox" "$app/Contents/Resources/Inbox"
-cp "$root/LICENSE" "$app/Contents/Resources/LICENSE"
+"$python" -m PyInstaller -y --distpath "$stage/dist" --workpath "$stage/work" "$here/helper.spec"
 
-codesign --force --sign - "$app"
-codesign --verify --deep --strict "$app"
-ditto -c -k --keepParent "$app" "$archive"
-
-published_app="$build/TetherPin Mac.app"
-if [[ -d "$published_app" ]]; then
-    mv "$published_app" "$stage/previous.app"
-fi
-if ! mv "$app" "$published_app"; then
-    if [[ -d "$stage/previous.app" ]]; then
-        mv "$stage/previous.app" "$published_app"
-    fi
-    exit 1
-fi
-mv -f "$archive" "$build/$(basename "$archive")"
-printf '%s\n' "$published_app" "$build/$(basename "$archive")"
+for architecture in "${targets[@]}"; do
+    [[ "$architecture" == x86_64 || "$architecture" == arm64 ]] || exit 1
+    xcrun swiftc -whole-module-optimization -O -parse-as-library -swift-version 5 \
+        -target "$architecture-apple-macos14.0" \
+        "$root/ios/Vendor/Reloc/CoordinateTransform.swift" "$here"/Sources/*.swift \
+        -o "$stage/ui-$architecture"
+    bash "$here/package.sh" "$architecture" "$stage/ui-$architecture" \
+        "$stage/dist/$architecture" "$stage/AppIcon.icns"
+done
