@@ -39,3 +39,6 @@ Desktop.ini
 # Local Windows release assets.
 /release/
 *.exe
+
+# Xcode per-user state.
+xcuserdata/

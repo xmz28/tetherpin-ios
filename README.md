@@ -6,7 +6,15 @@
 
 **在 Windows 和 iPhone 之间传文件、镜像屏幕，或通过 USB 设置位置。** 只想临时传文件，可以直接用网页版。
 
-## 下载与运行
+## iPhone 本机定位
+
+[下载 iOS 1.0.0 未签名 IPA](https://github.com/xmz28/tetherpin-ios/releases/download/ios-v1.0.0/TetherPin-1.0.0.ipa) · [源码构建与使用说明](ios/README.md)
+
+在 iPhone 上选点即可测试位置，无需连接电脑。使用自己的签名工具签名安装，允许精确定位，点选地图后选择「开始定位」。运行中可轻点地图换点。用「实测与日志」查看定位来源和误差，结束时点「停止并恢复」并确认手机定位已恢复。
+
+最低部署版本为 iOS 17。开发版已在 iPhone 17 Pro Max（iOS 27.2.1）验证。依赖系统私有配件接口，兼容性随系统版本变化。IPA 含共享配件证书和匹配私钥，可从包内提取。源码不含这两个文件。
+
+## Windows 下载与运行
 
 从 [Latest Release](https://github.com/xmz28/tetherpin-ios/releases/latest) 下载 [TetherPin.exe](https://github.com/xmz28/tetherpin-ios/releases/latest/download/TetherPin.exe)，双击运行。
 
