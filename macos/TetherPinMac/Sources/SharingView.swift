@@ -132,7 +132,7 @@ struct SharingView: View {
             let state = ShareOwnership(items: items, record: record, path: managedPath)
             owned = state.owned
             conflict = state.conflict
-            if owned { readOnly = existing[record]?["smb_read_only"] as? Int == 1 }
+            if owned { readOnly = items[record]?["smb_read_only"] as? Int == 1 }
             let rows = items.compactMap { key, value -> String? in
                 guard value["smb_shared"] as? Int == 1 else { return nil }
                 let mode = value["smb_read_only"] as? Int == 1 ? "只读" : "按权限读写"
