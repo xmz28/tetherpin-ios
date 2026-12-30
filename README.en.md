@@ -12,6 +12,8 @@ Look for a `macos-v` tag in [Releases](https://github.com/xmz28/tetherpin-ios/re
 
 Connect one unlocked iPhone over USB and trust the Mac. Search for a place or click the map, start positioning and verify the blue dot in Apple Maps. Stop, unplug and request a fresh fix afterward. Mac distribution builds contain an extractable shared accessory certificate and private key. Source archives omit both. The LAN inbox, SMB controls and AirPlay receiver shortcuts work independently of USB positioning.
 
+The inbox prefers Ethernet and skips VPN tunnels. After a network change, stop the inbox, select Wi-Fi if needed, restart it and scan the new QR code.
+
 ## On-device location testing for iPhone
 
 [Download the unsigned iOS 1.0.0 IPA](https://github.com/xmz28/tetherpin-ios/releases/download/ios-v1.0.0/TetherPin-1.0.0.ipa) · [Build and usage notes in Chinese](ios/README.md)

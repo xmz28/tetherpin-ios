@@ -12,6 +12,8 @@
 
 用数据线接入一台已信任这台 Mac 的 iPhone。搜索地点或点击地图，选择「开始定位」，在苹果地图核对蓝点。结束后停止、拔线并重新定位。Mac 便携包内含可提取的共享配件证书和私钥，源码不含身份文件。局域网收件箱、SMB 共享及 AirPlay 接收器入口可独立使用。
 
+收件箱优先使用以太网，跳过 VPN 隧道。切换网络后请关闭再开启收件箱，必要时在「监听网络」选择 Wi-Fi 并重新扫码。
+
 ## iPhone 本机定位
 
 [下载 iOS 1.0.0 未签名 IPA](https://github.com/xmz28/tetherpin-ios/releases/download/ios-v1.0.0/TetherPin-1.0.0.ipa) · [源码构建与使用说明](ios/README.md)

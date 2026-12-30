@@ -63,6 +63,9 @@ final class InboxController: ObservableObject {
         launchStatus = SMAppService.mainApp.status
     }
 
+    @Published var networks = LAN.available()
+    @Published var selection = ""
+
     func start() {
         guard process == nil, !stopping else { return }
         guard let resources = Bundle.main.resourceURL else {
@@ -70,13 +73,19 @@ final class InboxController: ObservableObject {
             return
         }
 
+        networks = LAN.available()
+        guard let network = selection.isEmpty ? networks.first : networks.first(where: { $0.id == selection }) else {
+            selection = ""
+            message = "所选网络不可用，请连接 Wi-Fi 或以太网后重新开启。"
+            return
+        }
         let p = Process()
         let commandPipe = Pipe()
         let responsePipe = Pipe()
         let id = UUID()
         p.executableURL = resources.appendingPathComponent("Inbox/tetherpin-inbox")
         p.arguments = [
-            "--folder", folder,
+            "--address", network.address, "--folder", folder,
             "--database", FileManager.default.urls(for: .applicationSupportDirectory, in: .userDomainMask)[0]
                 .appendingPathComponent("TetherPin Mac/inbox.sqlite3").path
         ]
@@ -204,6 +213,20 @@ struct InboxView: View {
                     }
                 }
 
+                if !controller.running {
+                    HStack {
+                        Picker("监听网络", selection: $controller.selection) {
+                            Text("自动（优先以太网）").tag("")
+                            ForEach(controller.networks) { network in
+                                Text(network.label).tag(network.id)
+                            }
+                        }
+                        Button("刷新网络") {
+                            controller.selection = ""
+                            controller.networks = LAN.available()
+                        }
+                    }.onAppear { controller.networks = LAN.available() }
+                }
                 if let state = controller.state {
                     connections(state)
                     shares(state)
