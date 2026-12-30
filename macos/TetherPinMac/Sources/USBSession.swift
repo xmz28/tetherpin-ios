@@ -1,5 +1,28 @@
 import SwiftUI
 
+// Each long-lived pipe needs its own reader. A quiet device monitor must not
+// hold up ACK delivery or a short-lived identity check.
+private func linesFromPipe(_ pipe: Pipe) -> AsyncStream<String> {
+    AsyncStream { continuation in
+        DispatchQueue.global(qos: .utility).async {
+            let handle = pipe.fileHandleForReading
+            var buffer = Data()
+            while true {
+                let chunk = handle.availableData
+                if chunk.isEmpty { break }
+                buffer.append(chunk)
+                while let end = buffer.firstIndex(of: 10) {
+                    continuation.yield(String(decoding: buffer[..<end], as: UTF8.self))
+                    buffer.removeSubrange(...end)
+                }
+            }
+            if !buffer.isEmpty { continuation.yield(String(decoding: buffer, as: UTF8.self)) }
+            continuation.finish()
+        }
+    }
+}
+
+
 @MainActor
 final class USBSession: ObservableObject {
     @Published private(set) var active = false
@@ -27,10 +50,10 @@ final class USBSession: ObservableObject {
         observer = child
         Task {
             do {
-                for try await line in pipe.fileHandleForReading.bytes.lines {
+                for await line in linesFromPipe(pipe) {
                     device = line
                 }
-            } catch {}
+            }
             device = "设备检测已停止"
         }
     }
@@ -64,8 +87,8 @@ final class USBSession: ObservableObject {
             defer { importing = false }
             var source = ""
             do {
-                for try await line in pipe.fileHandleForReading.bytes.lines { source = line }
-            } catch {}
+                for await line in linesFromPipe(pipe) { source = line }
+            }
             if ["内置", "已导入", "本机"].contains(source) {
                 identity = source + " · 已验证"
                 if !paths.isEmpty { status = "已保存配件身份。" }
@@ -103,10 +126,10 @@ final class USBSession: ObservableObject {
         update(target)
         Task {
             do {
-                for try await line in stdout.fileHandleForReading.bytes.lines {
+                for await line in linesFromPipe(stdout) {
                     receive(line)
                 }
-            } catch { record(error.localizedDescription) }
+            }
             if stopping {
                 record("已断开。请拔线后在苹果地图点「我的位置」确认恢复。")
             } else {
@@ -147,7 +170,7 @@ final class USBSession: ObservableObject {
         case "subscription_timeout": record("等待超时，请在苹果地图点「我的位置」并检查定位权限。")
         case "retry":
             retries += 1
-            record("请在苹果地图点「我的位置」，正在重连原设备（第 \(retries)/3 次）")
+            record("请连接并解锁原手机，正在重连（第 \(retries)/3 次）")
         case "identity_valid": record("配件证书与私钥匹配")
         case "device_connected": record("USB 已连接")
         case "identification_accepted": record("配件识别成功")

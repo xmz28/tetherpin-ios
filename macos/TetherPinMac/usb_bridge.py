@@ -111,6 +111,19 @@ def update(args, line):
     args.latitude, args.longitude, args.altitude, args.hdop = lat, lon, alt, hdop
 
 
+async def wait_for_phone(serial, timeout=90):
+    # Absence does not consume handshake attempts. Never switch to a different phone.
+    async with asyncio.timeout(timeout):
+        while True:
+            try:
+                devices = await asyncio.wait_for(usb_devices(), 2)
+                if any(device.serial == serial for device in devices):
+                    return
+            except (OSError, TimeoutError):
+                pass
+            await asyncio.sleep(0.25)
+
+
 async def supervise(args, auth):
     devices = await asyncio.wait_for(usb_devices(), 5)
     if len(devices) != 1:
@@ -147,7 +160,8 @@ async def supervise(args, auth):
         if attempt == 3:
             raise ConnectionError("retry_limit")
         report("retry", count=attempt + 1)
-        await asyncio.sleep(2 ** (attempt + 1))
+        await asyncio.sleep((0.25, 0.75, 1.5)[attempt])
+        await wait_for_phone(args.usb_serial)
 
 
 async def session():

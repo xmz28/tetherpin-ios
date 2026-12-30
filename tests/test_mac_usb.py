@@ -135,3 +135,33 @@ def test_bad_import_preserves_existing_identity(bridge, tmp_path, monkeypatch):
         bridge.import_identity(cert, key)
     assert bridge.identity_directory()[0] == old
     assert list(old.iterdir()) == []
+
+
+async def test_wait_for_original_phone(bridge, monkeypatch):
+    seen = iter([[], ["other"], ["original"]])
+    sleeps = []
+
+    async def devices():
+        return [SimpleNamespace(serial=value) for value in next(seen)]
+
+    async def tick(seconds):
+        sleeps.append(seconds)
+
+    monkeypatch.setattr(bridge, "usb_devices", devices)
+    monkeypatch.setattr(bridge.asyncio, "sleep", tick)
+    await bridge.wait_for_phone("original")
+    assert sleeps == [0.25, 0.25]
+
+
+async def test_unplug_wait_is_cancellable(bridge, monkeypatch):
+    async def devices():
+        return []
+
+    monkeypatch.setattr(bridge, "usb_devices", devices)
+    with pytest.raises(TimeoutError):
+        await bridge.wait_for_phone("original", timeout=0.02)
+    pending = asyncio.create_task(bridge.wait_for_phone("original"))
+    await asyncio.sleep(0.01)
+    pending.cancel()
+    with pytest.raises(asyncio.CancelledError):
+        await pending
